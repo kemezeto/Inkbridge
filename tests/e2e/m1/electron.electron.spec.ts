@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { launchTestElectron, type TestElectronApp } from './electron-helpers'
+import { findHostPid, launchTestElectron, type TestElectronApp } from './electron-helpers'
 
 let env: TestElectronApp
 
@@ -75,6 +75,27 @@ test.describe('M1 Electron E2E', () => {
     await expect(card).toBeVisible({ timeout: 20_000 })
     await card.getByRole('button', { name: '拒绝' }).click()
     await expect(page.getByText('write-rejected')).toBeVisible({ timeout: 20_000 })
+  })
+
+  test('E2E-6b Electron: Host SIGKILL is supervised; UI reconnects and history persists', async () => {
+    test.setTimeout(150_000)
+    const { page } = env
+    await waitReady(page)
+    await createSession(page)
+    await sendPrompt(page, 'before host kill')
+    await expect(page.getByText('Echo: before host kill')).toBeVisible({ timeout: 20_000 })
+
+    const mainPid = env.app.process()?.pid
+    expect(mainPid).toBeDefined()
+    const hostPid = findHostPid(mainPid ?? 0)
+    expect(hostPid).not.toBeNull()
+    process.kill(hostPid ?? 0, 'SIGKILL')
+
+    await expect.poll(() => findHostPid(mainPid ?? 0), { timeout: 30_000 }).not.toBe(hostPid)
+    await waitReady(page)
+    await expect(page.getByText('Echo: before host kill')).toBeVisible({ timeout: 30_000 })
+    await sendPrompt(page, 'after host restart')
+    await expect(page.getByText('Echo: after host restart')).toBeVisible({ timeout: 30_000 })
   })
 
   test('E2E-6 Electron: Agent crash fails only that session; window reload keeps history', async () => {

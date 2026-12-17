@@ -76,3 +76,25 @@ export async function launchTestElectron(): Promise<TestElectronApp> {
   }
   return { app, page, root, dataDir, workspaceRoot, stop }
 }
+
+/** Finds the embedded Host daemon PID (direct child of the Electron main process). Linux/macOS. */
+export function findHostPid(electronMainPid: number): number | null {
+  if (process.platform === 'win32') return null
+  let output: string
+  try {
+    output = execFileSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8' })
+  } catch {
+    return null
+  }
+  for (const line of output.split('\n')) {
+    const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
+    if (!match) continue
+    const pid = Number(match[1])
+    const ppid = Number(match[2])
+    const args = match[3] ?? ''
+    if (ppid === electronMainPid && args.includes(serverEntry) && args.includes(' serve ')) {
+      return pid
+    }
+  }
+  return null
+}
