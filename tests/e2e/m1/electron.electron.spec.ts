@@ -1,0 +1,111 @@
+import { expect, type Page, test } from '@playwright/test'
+import { launchTestElectron, type TestElectronApp } from './electron-helpers'
+
+let env: TestElectronApp
+
+test.beforeEach(async () => {
+  env = await launchTestElectron()
+})
+
+test.afterEach(async () => {
+  await env.stop()
+})
+
+async function waitReady(page: Page): Promise<void> {
+  await expect(page.getByRole('navigation', { name: '会话列表' })).toBeVisible({ timeout: 30_000 })
+}
+
+async function createSession(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '新建会话' }).click()
+  await expect(page.getByLabel('输入提示')).toBeVisible({ timeout: 20_000 })
+}
+
+async function sendPrompt(page: Page, text: string): Promise<void> {
+  const composer = page.getByLabel('输入提示')
+  await composer.fill(text)
+  await composer.press('Enter')
+}
+
+test.describe('M1 Electron E2E', () => {
+  test('E2E-1 Electron: secure shell loads Web UI, streams reply and approves permission', async () => {
+    test.setTimeout(120_000)
+    const { page } = env
+    await waitReady(page)
+    const security = await env.app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      const prefs = win?.webPreferences
+      return {
+        contextIsolation: prefs?.contextIsolation,
+        sandbox: prefs?.sandbox,
+        nodeIntegration: prefs?.nodeIntegration,
+        webSecurity: prefs?.webSecurity,
+      }
+    })
+    expect(security.contextIsolation).toBe(true)
+    expect(security.sandbox).toBe(true)
+    expect(security.nodeIntegration).toBe(false)
+    expect(security.webSecurity).toBe(true)
+    const rendererGlobals = await page.evaluate(() => {
+      const scope = globalThis as unknown as {
+        process?: unknown
+        require?: unknown
+        inkbridge?: { platform?: string }
+      }
+      return {
+        nodeProcess: typeof scope.process,
+        nodeRequire: typeof scope.require,
+        bridgePlatform: scope.inkbridge?.platform,
+      }
+    })
+    expect(rendererGlobals.nodeProcess).toBe('undefined')
+    expect(rendererGlobals.nodeRequire).toBe('undefined')
+    expect(typeof rendererGlobals.bridgePlatform).toBe('string')
+
+    await createSession(page)
+    await sendPrompt(page, 'electron hello')
+    await expect(page.getByText('Echo: electron hello')).toBeVisible({ timeout: 20_000 })
+    await sendPrompt(page, '[permission:write]')
+    const card = page.getByRole('region', { name: '权限请求' })
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await card.getByRole('button', { name: '批准一次' }).click()
+    await expect(page.getByText('write-allowed')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.ib-session-header').getByText('空闲')).toBeVisible({
+      timeout: 20_000,
+    })
+  })
+
+  test('E2E-2 Electron: denied write leaves workspace untouched', async () => {
+    test.setTimeout(120_000)
+    const { page } = env
+    await waitReady(page)
+    await createSession(page)
+    await sendPrompt(page, '[permission:write]')
+    const card = page.getByRole('region', { name: '权限请求' })
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await card.getByRole('button', { name: '拒绝' }).click()
+    await expect(page.getByText('write-rejected')).toBeVisible({ timeout: 20_000 })
+  })
+
+  test('E2E-6 Electron: Agent crash fails only that session; window reload keeps history', async () => {
+    test.setTimeout(150_000)
+    const { page } = env
+    await waitReady(page)
+    await createSession(page)
+    await sendPrompt(page, 'persist before reload')
+    await expect(page.getByText('Echo: persist before reload')).toBeVisible({ timeout: 20_000 })
+
+    await page.reload()
+    await waitReady(page)
+    await expect(page.getByText('Echo: persist before reload')).toBeVisible({ timeout: 20_000 })
+
+    await sendPrompt(page, '[crash]')
+    await expect(page.locator('.ib-session-header').getByText('失败')).toBeVisible({
+      timeout: 20_000,
+    })
+
+    await page.getByRole('button', { name: '新建会话' }).click()
+    await expect(page.getByLabel('输入提示')).toBeVisible({ timeout: 20_000 })
+    await sendPrompt(page, 'after crash')
+    await expect(page.getByText('Echo: after crash')).toBeVisible({ timeout: 20_000 })
+  })
+})

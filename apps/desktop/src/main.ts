@@ -73,7 +73,9 @@ function socketPathFor(dataDir: string): string {
 
 async function startHost(): Promise<HostReadyInfo> {
   const paths = resolvePaths()
-  const dataDir = path.join(app.getPath('userData'), 'host-data')
+  const dataDir = process.env.INKBRIDGE_DATA_DIR
+    ? path.resolve(process.env.INKBRIDGE_DATA_DIR)
+    : path.join(app.getPath('userData'), 'host-data')
   const workspaceRoot = path.resolve(
     process.env.INKBRIDGE_WORKSPACE_ROOT ?? path.join(os.homedir(), 'InkbridgeWorkspace'),
   )
