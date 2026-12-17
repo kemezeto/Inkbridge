@@ -153,7 +153,11 @@ export class HeadlessHost {
       return path.join(base, ...tail)
     }
     const rawSensitivePaths = options.sensitivePaths ?? defaultSensitive
-    const sensitivePaths = rawSensitivePaths.map(canonicalizeMaybeMissing)
+    // Keep both the user-supplied and canonical forms: Agent permission requests may carry
+    // lexical paths while bridge operations use real paths (e.g. /home vs /System/Volumes/Data/home).
+    const sensitivePaths = [
+      ...new Set([...rawSensitivePaths, ...rawSensitivePaths.map(canonicalizeMaybeMissing)]),
+    ]
     const policy: PermissionPolicy = {
       workspaceRoot: options.workspaceRoot,
       sensitivePaths,
