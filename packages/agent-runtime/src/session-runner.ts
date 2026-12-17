@@ -8,7 +8,7 @@ import {
   type SessionEngine,
   type SessionRecord,
 } from '@inkbridge/core'
-import type { Actor, SessionState } from '@inkbridge/protocol'
+import type { Actor, EventEnvelope, SessionState } from '@inkbridge/protocol'
 import { AcpAgentClient } from './acp-client.js'
 import type { AcpClientBridge, AcpPermissionInput, AgentCapabilitiesView } from './types.js'
 
@@ -20,6 +20,8 @@ export interface AcpSessionRunnerOptions {
   args?: string[]
   env?: Record<string, string>
   clientInfo?: { name: string; version: string }
+  /** Reads persisted session events (used to recover agent metadata on reattach). */
+  readEvents: (sessionId: string) => Promise<EventEnvelope[]>
   bridgeFactory?: (context: {
     hostSessionId: string
     cwd: string
@@ -81,26 +83,7 @@ export class AcpSessionRunner {
 
     let client: AcpAgentClient | undefined
     try {
-      const bridge = await this.options.bridgeFactory?.({
-        hostSessionId,
-        cwd,
-        broker: this.options.broker,
-        workspaceRoot: this.options.workspaceRoot,
-      })
-      client = await AcpAgentClient.start({
-        sessionId: hostSessionId,
-        cwd,
-        command: this.options.command,
-        ...(this.options.args ? { args: this.options.args } : {}),
-        ...(this.options.env ? { env: this.options.env } : {}),
-        ...(this.options.clientInfo ? { clientInfo: this.options.clientInfo } : {}),
-        ...(bridge ? { bridge } : {}),
-        emitEvents: (drafts) => this.emitAgentEvents(hostSessionId, drafts),
-        requestPermission: (permission) => this.requestPermission(hostSessionId, permission),
-        onClosed: (info) => {
-          void this.handleClientClosed(hostSessionId, info.error)
-        },
-      })
+      client = await this.createAgentClient(hostSessionId, cwd)
       const acpSessionId = await client.createSession(cwd)
       if (!client.capabilities) throw new Error('ACP client initialized without capabilities')
       const entry: SessionEntry = {
@@ -112,7 +95,10 @@ export class AcpSessionRunner {
         turnCounter: 0,
       }
       this.sessions.set(hostSessionId, entry)
-      await this.options.engine.transition(hostSessionId, 'idle')
+      await this.options.engine.transition(hostSessionId, 'idle', undefined, {
+        agentSessionId: acpSessionId,
+        cwd,
+      })
       return {
         record: await this.options.engine.getSession(hostSessionId),
         capabilities: entry.capabilities,
@@ -132,7 +118,7 @@ export class AcpSessionRunner {
   }
 
   async prompt(hostSessionId: string, text: string): Promise<PromptResult> {
-    const entry = this.requireEntry(hostSessionId)
+    const entry = this.sessions.get(hostSessionId) ?? (await this.reattachSession(hostSessionId))
     const session = await this.options.engine.getSession(hostSessionId)
     if (session.state !== 'idle') {
       throw new Error(`Session ${hostSessionId} is not idle (state=${session.state})`)
@@ -227,6 +213,95 @@ export class AcpSessionRunner {
         }
       }),
     )
+  }
+
+  private async createAgentClient(hostSessionId: string, cwd: string): Promise<AcpAgentClient> {
+    const bridge = await this.options.bridgeFactory?.({
+      hostSessionId,
+      cwd,
+      broker: this.options.broker,
+      workspaceRoot: this.options.workspaceRoot,
+    })
+    return AcpAgentClient.start({
+      sessionId: hostSessionId,
+      cwd,
+      command: this.options.command,
+      ...(this.options.args ? { args: this.options.args } : {}),
+      ...(this.options.env ? { env: this.options.env } : {}),
+      ...(this.options.clientInfo ? { clientInfo: this.options.clientInfo } : {}),
+      ...(bridge ? { bridge } : {}),
+      emitEvents: (drafts) => this.emitAgentEvents(hostSessionId, drafts),
+      requestPermission: (permission) => this.requestPermission(hostSessionId, permission),
+      onClosed: (info) => {
+        void this.handleClientClosed(hostSessionId, info.error)
+      },
+    })
+  }
+
+  /**
+   * Reattaches a persisted idle session to a fresh agent process after Host restart using the
+   * ACP session/resume (preferred) or session/load capability and persisted metadata.
+   */
+  private async reattachSession(hostSessionId: string): Promise<SessionEntry> {
+    const session = await this.options.engine.getSession(hostSessionId)
+    if (session.state !== 'idle') {
+      throw new Error(`Session ${hostSessionId} is not idle (state=${session.state})`)
+    }
+    const events = await this.options.readEvents(hostSessionId)
+    let acpSessionId: string | undefined
+    let cwd: string | undefined
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      const event = events[index]
+      if (!event || event.type !== EVENT_TYPES.sessionStatusChanged) continue
+      const payload = event.payload as { agentSessionId?: unknown; cwd?: unknown }
+      if (typeof payload.agentSessionId === 'string' && typeof payload.cwd === 'string') {
+        acpSessionId = payload.agentSessionId
+        cwd = payload.cwd
+        break
+      }
+    }
+    if (!acpSessionId || !cwd) {
+      throw new Error(
+        `Session ${hostSessionId} cannot be reattached: missing agent session metadata`,
+      )
+    }
+    let client: AcpAgentClient | undefined
+    try {
+      client = await this.createAgentClient(hostSessionId, cwd)
+      const capabilities = client.capabilities
+      if (!capabilities) throw new Error('ACP client initialized without capabilities')
+      if (capabilities.sessionResume) {
+        await client.resumeSession(acpSessionId, cwd)
+      } else if (capabilities.loadSession) {
+        await client.loadSession(acpSessionId, cwd)
+      } else {
+        throw new Error('Agent does not support session/resume or session/load')
+      }
+      let turnCounter = 0
+      for (const event of events) {
+        if (event.type === EVENT_TYPES.turnStarted) turnCounter += 1
+      }
+      const entry: SessionEntry = {
+        hostSessionId,
+        cwd,
+        client,
+        capabilities,
+        closing: false,
+        turnCounter,
+      }
+      this.sessions.set(hostSessionId, entry)
+      return entry
+    } catch (error) {
+      if (client) {
+        try {
+          await client.close()
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      await this.markFailed(hostSessionId, `acp_reattach_failed: ${errorMessage(error)}`)
+      throw error
+    }
   }
 
   private requireEntry(hostSessionId: string): SessionEntry {

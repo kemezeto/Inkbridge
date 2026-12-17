@@ -122,9 +122,10 @@ const app = acp
   .onRequest(acp.methods.agent.initialize, async ({ params }) => ({
     protocolVersion: params.protocolVersion,
     agentCapabilities: {
-      loadSession: false,
+      loadSession: true,
       promptCapabilities: { image: true, audio: false, embeddedContext: true },
       mcpCapabilities: { http: false, sse: false },
+      sessionCapabilities: { resume: {} },
     },
     authMethods: [{ id: 'test-login', name: 'Test login', description: 'Simulated agent login' }],
     agentInfo: { name: 'inkbridge-acp-test-agent', version: '0.0.0', title: 'ACP Test Agent' },
@@ -140,6 +141,22 @@ const app = acp
     const sessionId = `acp-test-${sessionCounter}`
     sessions.set(sessionId, { sessionId, cwd: params.cwd, cancelled: false })
     return { sessionId }
+  })
+  .onRequest(acp.methods.agent.session.load, async ({ params }) => {
+    sessions.set(params.sessionId, {
+      sessionId: params.sessionId,
+      cwd: params.cwd,
+      cancelled: false,
+    })
+    return {}
+  })
+  .onRequest(acp.methods.agent.session.resume, async ({ params }) => {
+    sessions.set(params.sessionId, {
+      sessionId: params.sessionId,
+      cwd: params.cwd,
+      cancelled: false,
+    })
+    return {}
   })
   .onNotification(acp.methods.agent.session.cancel, ({ params }) => {
     const session = sessions.get(params.sessionId)

@@ -89,7 +89,12 @@ export class SessionEngine {
     return session
   }
 
-  async transition(sessionId: string, to: SessionState, reason?: string): Promise<EventEnvelope[]> {
+  async transition(
+    sessionId: string,
+    to: SessionState,
+    reason?: string,
+    metadata?: { agentSessionId?: string; cwd?: string },
+  ): Promise<EventEnvelope[]> {
     const session = await this.store.getSession(sessionId)
     if (!session) throw new SessionNotFoundError(sessionId)
     if (!canTransition(session.state, to)) {
@@ -103,6 +108,10 @@ export class SessionEngine {
           from: session.state,
           to,
           ...(reason !== undefined ? { reason } : {}),
+          ...(metadata?.agentSessionId !== undefined
+            ? { agentSessionId: metadata.agentSessionId }
+            : {}),
+          ...(metadata?.cwd !== undefined ? { cwd: metadata.cwd } : {}),
         },
         actor: { kind: 'host', id: 'host' },
         ts: now,

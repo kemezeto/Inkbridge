@@ -51,6 +51,10 @@ export interface SessionStatusChangedPayload {
   from: SessionState
   to: SessionState
   reason?: string
+  /** Present on the starting -> idle transition once the ACP agent session is created. */
+  agentSessionId?: string
+  /** Canonical working directory of the session (used to reattach after Host restart). */
+  cwd?: string
 }
 
 export interface SessionEndedPayload {

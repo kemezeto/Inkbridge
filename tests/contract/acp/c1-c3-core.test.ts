@@ -18,11 +18,11 @@ describe('ACP contract C-1..C-3', () => {
     expect(caps.protocolVersion).toBe(1)
     expect(caps.agentName).toBe('inkbridge-acp-test-agent')
     expect(caps.agentVersion).toBe('0.0.0')
-    expect(caps.loadSession).toBe(false)
+    expect(caps.loadSession).toBe(true)
     expect(caps.promptImage).toBe(true)
     expect(caps.promptEmbeddedContext).toBe(true)
     expect(caps.sessionList).toBe(false)
-    expect(caps.sessionResume).toBe(false)
+    expect(caps.sessionResume).toBe(true)
     expect(caps.sessionClose).toBe(false)
     expect(caps.authMethods).toEqual([
       { id: 'test-login', name: 'Test login', type: 'agent', description: 'Simulated agent login' },

@@ -242,6 +242,7 @@ export class HeadlessHost {
       ...(options.agent.args ? { args: options.agent.args } : {}),
       ...(options.agent.env ? { env: options.agent.env } : {}),
       ...(options.clientInfo ? { clientInfo: options.clientInfo } : {}),
+      readEvents: (sessionId) => store.readAll(sessionId),
       bridgeFactory,
     })
 

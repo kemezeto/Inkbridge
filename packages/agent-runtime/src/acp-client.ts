@@ -118,6 +118,7 @@ export class AcpAgentClient {
   private resolveExited!: () => void
   private activeMessageIds = new Set<string>()
   private sawUnkeyedMessage = false
+  private suppressUpdates = false
 
   private constructor(options: AcpAgentClientOptions) {
     this.options = options
@@ -273,6 +274,30 @@ export class AcpAgentClient {
     return response.sessionId
   }
 
+  /** Loads an existing ACP session; history notifications replayed during load are suppressed. */
+  async loadSession(sessionId: string, cwd: string): Promise<void> {
+    this.suppressUpdates = true
+    try {
+      await this.connection.agent.request(acp.methods.agent.session.load, {
+        sessionId,
+        cwd,
+        mcpServers: [],
+      })
+      this.acpSessionId = sessionId
+    } finally {
+      this.suppressUpdates = false
+    }
+  }
+
+  /** Resumes an existing ACP session without history replay (when the agent supports resume). */
+  async resumeSession(sessionId: string, cwd: string): Promise<void> {
+    await this.connection.agent.request(acp.methods.agent.session.resume, {
+      sessionId,
+      cwd,
+    })
+    this.acpSessionId = sessionId
+  }
+
   async prompt(text: string): Promise<PromptResponse> {
     if (!this.acpSessionId) throw new Error('No ACP session has been created')
     if (this.updateError) throw this.updateError
@@ -371,6 +396,7 @@ export class AcpAgentClient {
   }
 
   private enqueueUpdate(notification: SessionNotification): Promise<void> {
+    if (this.suppressUpdates) return this.updateChain
     const update = notification.update
     if (update.sessionUpdate === 'agent_message_chunk') {
       if (update.messageId) this.activeMessageIds.add(update.messageId)
