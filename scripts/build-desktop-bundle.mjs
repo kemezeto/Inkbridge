@@ -46,9 +46,8 @@ await build({
   format: 'esm',
   target: 'node24',
   outfile: path.join(resourcesDir, 'server/main.mjs'),
-  external: ['node-pty'],
   banner: {
-    js: "import { createRequire as __ibCreateRequire } from 'node:module'; const require = __ibCreateRequire(import.meta.url);",
+    js: "import { createRequire as __ibCreateRequire } from 'node:module'; import { fileURLToPath as __ibFileURLToPath } from 'node:url'; import { dirname as __ibDirname } from 'node:path'; const require = __ibCreateRequire(import.meta.url); const __filename = __ibFileURLToPath(import.meta.url); const __dirname = __ibDirname(__filename);",
   },
 
   sourcemap: false,
@@ -64,7 +63,7 @@ await build({
   target: 'node24',
   outfile: path.join(resourcesDir, 'testkit/acp-test-agent.mjs'),
   banner: {
-    js: "import { createRequire as __ibCreateRequire } from 'node:module'; const require = __ibCreateRequire(import.meta.url);",
+    js: "import { createRequire as __ibCreateRequire } from 'node:module'; import { fileURLToPath as __ibFileURLToPath } from 'node:url'; import { dirname as __ibDirname } from 'node:path'; const require = __ibCreateRequire(import.meta.url); const __filename = __ibFileURLToPath(import.meta.url); const __dirname = __ibDirname(__filename);",
   },
   sourcemap: false,
   legalComments: 'none',
@@ -126,21 +125,33 @@ if (!fs.existsSync(ptyNode)) {
   console.error(`node-pty rebuild did not produce ${ptyNode}`)
   process.exit(1)
 }
-// Keep only runtime files in the packaged resource directory.
-for (const devOnly of [
-  'binding.gyp',
-  'src',
-  'deps',
-  'third_party',
-  'scripts',
-  'prebuilds',
-  'node_modules',
-]) {
-  fs.rmSync(path.join(nodePtyDest, devOnly), { recursive: true, force: true })
+// node-pty is bundled into server/main.mjs; place its native artifacts where the bundled
+// loader resolves them relative to main.mjs (<server>/build/Release and prebuilds/<platform-arch>).
+const nativeReleaseDest = path.join(resourcesDir, 'server/build/Release')
+fs.mkdirSync(nativeReleaseDest, { recursive: true })
+for (const entry of fs.readdirSync(path.join(nodePtyDest, 'build/Release'))) {
+  const source = path.join(nodePtyDest, 'build/Release', entry)
+  if (fs.statSync(source).isFile()) {
+    fs.copyFileSync(source, path.join(nativeReleaseDest, entry))
+  }
+}
+const nativePrebuildSource = path.join(nodePtyDest, `prebuilds/${process.platform}-${process.arch}`)
+if (fs.existsSync(nativePrebuildSource)) {
+  const nativePrebuildDest = path.join(
+    resourcesDir,
+    `server/prebuilds/${process.platform}-${process.arch}`,
+  )
+  fs.mkdirSync(nativePrebuildDest, { recursive: true })
+  for (const entry of fs.readdirSync(nativePrebuildSource)) {
+    const source = path.join(nativePrebuildSource, entry)
+    if (fs.statSync(source).isFile()) {
+      fs.copyFileSync(source, path.join(nativePrebuildDest, entry))
+    }
+  }
 }
 for (const helper of [
-  path.join(nodePtyDest, 'build/Release/spawn-helper'),
-  path.join(nodePtyDest, `prebuilds/${process.platform}-${process.arch}/spawn-helper`),
+  path.join(nativeReleaseDest, 'spawn-helper'),
+  path.join(resourcesDir, `server/prebuilds/${process.platform}-${process.arch}/spawn-helper`),
 ]) {
   if (fs.existsSync(helper)) {
     try {
@@ -150,6 +161,9 @@ for (const helper of [
     }
   }
 }
+// Drop the temporary package metadata/node_modules tree used for electron-rebuild.
+fs.rmSync(path.join(resourcesDir, 'server/node_modules'), { recursive: true, force: true })
+fs.rmSync(path.join(resourcesDir, 'server/package.json'), { force: true })
 
 const serverStat = fs.statSync(path.join(resourcesDir, 'server/main.mjs'))
 const agentStat = fs.statSync(path.join(resourcesDir, 'testkit/acp-test-agent.mjs'))
