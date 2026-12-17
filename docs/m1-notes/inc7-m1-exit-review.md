@@ -20,12 +20,12 @@
 
 | 场景 | 实现与自动化证据 | 状态 |
 | --- | --- | --- |
-| E2E-1 核心会话闭环 | ACP 契约 C-1~C-3、集成/网关测试、UI 时间线组件测试、**Web Chromium E2E（CI 通过）** | **部分**：Web 端到端已通过；Electron 端到端未运行（环境无二进制） |
-| E2E-2 权限拦截与审计 | 契约 C-4、权限矩阵/工作区集成测试、PermissionCard jsdom 交互测试、**Web Chromium E2E（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
-| E2E-3 变更集与 Git 提交 | 变更集单元测试、`workspace.services` 集成测试、ChangeSetPanel/GitPanel 组件测试、**Web Chromium E2E 含 diff/接受/Git 提交（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
-| E2E-4 终端与 Agent 命令 | TerminalService PTY 单元测试、`terminal-access` 集成测试、CommandRunner 审批/中断测试、TerminalPanel 组件测试、**Web Chromium E2E 终端输入输出（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
-| E2E-5 Web 客户端同 Host | WebGateway 集成测试、AccessClient 多客户端订阅一致性、Web 构建、**Web Chromium E2E 双客户端同步审批（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
-| E2E-6 崩溃与恢复 | 存储 200 轮 `SIGKILL` + 截断恢复；HostDaemon `SIGKILL` 后同目录重启保留会话与消息、清理陈旧套接字；Agent 回合中崩溃仅本会话失败、新会话可用（C-8） | **部分**：Electron 界面/桌面 Host kill 与窗口重载交互未运行 |
+| E2E-1 核心会话闭环 | ACP 契约 C-1~C-3、集成/网关测试、UI 时间线组件测试、**Web Chromium E2E + Electron E2E（CI 通过）** | ✅ **完成**（Web 与桌面壳端到端均通过；含安全基线与权限审批） |
+| E2E-2 权限拦截与审计 | 契约 C-4、权限矩阵/工作区集成测试、PermissionCard jsdom 交互测试、**Web + Electron E2E 拒绝/批准流程（CI 通过）** | ✅ **完成**（Web 与桌面壳端到端均通过） |
+| E2E-3 变更集与 Git 提交 | 变更集单元测试、`workspace.services` 集成测试、ChangeSetPanel/GitPanel 组件测试、**Web Chromium E2E 含 diff/接受/Git 提交（CI 通过）** | **部分**：Web 端到端已通过；Electron 未单独覆盖 |
+| E2E-4 终端与 Agent 命令 | TerminalService PTY 单元测试、`terminal-access` 集成测试、CommandRunner 审批/中断测试、TerminalPanel 组件测试、**Web Chromium E2E 终端输入输出（CI 通过）** | **部分**：Web 端到端已通过；Electron 未单独覆盖 |
+| E2E-5 Web 客户端同 Host | WebGateway 集成测试、AccessClient 多客户端订阅一致性、Web 构建、**Web Chromium E2E 双客户端同步审批（CI 通过）** | ✅ **完成**（Web 双客户端端到端通过；桌面壳内嵌同一 Host/Web 网关） |
+| E2E-6 崩溃与恢复 | 存储 200 轮 `SIGKILL` + 截断恢复；HostDaemon `SIGKILL` 后重启保留会话；Agent 崩溃隔离（C-8）与 **Electron 窗口重载持久化 + Agent 崩溃后新会话（CI 通过）** | **部分**：Electron 内 Host 被 kill 后监督重启的界面流程与打包产物未验证 |
 | E2E-7 导出开放格式 | 导出/独立校验/篡改检测/CLI 集成测试 | ✅ **完成**（开放目录包格式；与 [12](../12-m1-acceptance.md) 所述 manifest + events JSONL + objects 结构一致） |
 
 ### 2.2 其他完成标准
@@ -37,7 +37,7 @@
 | 稳定性：200 轮故障注入 | ✅ 完成 | 见第 1 节（200 轮通过） |
 | 稳定性：8 小时浸泡 | ❌ 未完成 | 仅有 30/60/120 s 冒烟：0 失败、数据完整性 ok；短时 RSS 增长约 74%（从预热 102 MB 至 177 MB 后趋平台），JS 堆漂移 +8~14%（与会话数相关），**需要 8 小时运行确认是否满足"预热后 RSS 增长 ≤ 10%"并排查潜在增长** |
 | 稳定性：磁盘写满/只读 | ❌ 未实现 | 尚无自动化测试脚本 |
-| 稳定性：界面/Electron 崩溃恢复（窗口重载 ≤2 s 等） | ❌ 未运行 | Electron 运行时不可用 |
+| 稳定性：界面/Electron 崩溃恢复（窗口重载 ≤2 s 等） | 🟡 部分 | Electron E2E 已验证窗口 reload 保留历史、Agent 崩溃仅本会话失败且新会话可用；Electron 内 Host `SIGKILL` 监督重启与重载耗时测量待补 |
 | 性能基线：存储 | ✅ 完成（VM 基线） | 写入 1,000 事件/秒 ack p95 2.11 ms（目标 ≤20 ms）；10,000 事件投影重建 55.5 ms（目标 ≤2 s） |
 | 性能基线：终端 | ✅ 完成（PTY 基线） | 回显 p95 0.16 ms（目标 ≤30 ms）；20 MB 输出无损 111.7 MB/s（目标 ≥5 MB/s） |
 | 性能/体验探针 B-1~B-10 | ❌ 未运行 | 依赖浏览器/Electron 基准环境 |
@@ -46,7 +46,7 @@
 
 ## 3. 未解决阻塞项（按优先级）
 
-1. **环境二进制阻塞**：本地环境无 Electron 二进制（GitHub Releases 下载超时）与 Chromium；但 GitHub Actions 的 `e2e-web` 作业已安装 Chromium 并运行通过 5 个 Web E2E 用例。剩余阻断为 **Electron/桌面** E2E、桌面安全基线运行时验证、打包产物启动验证、体验探针 B-1~B-10、可用性测试中的桌面操作。
+1. **环境二进制阻塞**：本地环境无 Electron 二进制（GitHub Releases 下载超时）与 Chromium；但 GitHub Actions 已通过 `e2e-web`（Chromium，5/5）与 **`e2e-electron`（xvfb + Electron 45，3/3）** 实际运行 Web 与桌面壳 E2E，包含 preload/contextIsolation 安全基线检查。剩余阻断为 **打包产物启动验证**、Electron 内 Host kill 监督重启测试、体验探针 B-1~B-10、可用性测试。
 2. **8 小时浸泡与内存增长**：需在独立 Runner 运行 `node tests/soak/m1-soak.mjs 28800`；若 RSS/堆仍持续增长，需定位并修复后重测。补齐磁盘写满/只读、界面重载恢复测试。
 3. **正式可用性/设计验证**：≥5 名目标用户任务测试（成功率 ≥80%）、5 秒测试（≥4/5）、逐条设计准则走查与手动流畅度走查。
 4. **功能/体验遗留**：CodeMirror 6 文件/diff 查看、长列表虚拟化、Radix/Tailwind/Lucide 接入（ADR-0007 选型）；`safeStorage` 密钥库；Electron 托盘/菜单/自动更新；打包配置与服务器运行时依赖随包分发。
@@ -97,3 +97,15 @@
 - **真实浏览器 E2E 结果**：`Main` 工作流 `e2e-web` 作业在 `ubuntu-latest` 的 Chromium 中运行 `tests/e2e/m1/web.web.spec.ts`，**5/5 通过**（E2E-1 1.4s、E2E-2 1.2s、E2E-3 1.6s、E2E-4 3.0s、E2E-5 1.4s，总计约 9.2s；运行 `playwright test` 使用真实构建产物与 Host 守护进程）。同时修复了 CodeMirror 懒加载瞬间回退 `<pre>` 与编辑器 DOM 并存导致的文本重复/定位歧义。
 - **最终 CI 状态**（提交 `902e731`，run `49965375940`）：`verify (ubuntu-latest)` ✅、`verify (macos-latest)` ✅、`verify (windows-latest)` ✅（静态检查+单元）、`e2e-web` ✅。
 - 仍未完成：Electron 桌面 E2E/打包/安全基线运行时验证、8 小时浸泡、体验探针与可用性/设计走查、真实磁盘写满/只读测试、Windows 全量集成套件。
+
+
+## 9. Electron 桌面端 E2E 接入 CI（2026-12-17）
+
+- 新增 `tests/e2e/m1/electron-helpers.ts` 与 `electron.electron.spec.ts`（`@playwright/test` 的 `_electron`），以隔离 `INKBRIDGE_DATA_DIR`（main.ts 新增环境变量覆盖）、临时 Git 工作区、`XDG_CONFIG_HOME` 启动构建后的桌面壳；`Main` 工作流新增 `e2e-electron` 作业（`pnpm install --allow-build electron`、`xvfb-run -a pnpm test:e2e:electron`）。
+- 3 个 Electron 用例在 CI 中 **3/3 通过**（总计 8.4s，run `49972941473`）：
+  - E2E-1：安全基线（渲染进程无 `process`/`require`、仅暴露 `window.inkbridge.platform`、页面来自 `127.0.0.1` 网关）+ 流式对话 + 权限批准 + 回合完成（4.2s）。
+  - E2E-2：拒绝权限写入且工作区无副作用（1.6s）。
+  - E2E-6：窗口 reload 后历史保留；Agent 崩溃仅该会话失败，随后新建会话对话正常（2.0s）。
+- **E2E 发现并修复的真实缺陷**：桌面 `preload` 原本以 ESM 输出（`preload.js`），在 `sandbox: true` 的 Electron 渲染进程中无法执行，导致 `window.inkbridge` 从未注入；改为 `src/preload.cts` 编译为 CommonJS `dist/preload.cjs`，main 进程加载该文件。同时修正 E2E 在崩溃会话后等待新会话空闲再发送提示的竞态。
+- 最终 CI 状态（提交 `b9f5f6d`，run `49972941473`）：`verify (ubuntu-latest)` ✅、`verify (macos-latest)` ✅、`verify (windows-latest)` ✅、`e2e-web` ✅（5/5）、`e2e-electron` ✅（3/3）。
+- 仍未完成：打包产物（electron-builder AppImage/deb/dmg/nsis）启动验证、Electron 内 Host `SIGKILL` 监督重启界面流程、体验探针与可用性/设计走查、8 小时浸泡、真实磁盘写满/只读测试。
