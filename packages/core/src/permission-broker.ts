@@ -95,6 +95,8 @@ interface PendingEntry {
   info: PendingPermissionInfo
   promise: Promise<PermissionResolution>
   settle: (resolution: PermissionResolution) => void
+  /** Pending entries become visible to listPending() only after state sync hooks complete. */
+  visible: boolean
   resultPromise?: Promise<PermissionResolution> | undefined
 }
 
@@ -120,6 +122,7 @@ export class PermissionBroker {
   private readonly onPendingCountChange: PermissionBrokerOptions['onPendingCountChange']
   private readonly pending = new Map<string, PendingEntry>()
   private readonly resolved = new Map<string, PermissionResolution>()
+  private readonly maxResolvedEntries = 4096
 
   constructor(options: PermissionBrokerOptions) {
     this.store = options.store
@@ -181,7 +184,7 @@ export class PermissionBroker {
           ...(evaluation.matchedRule !== undefined ? { matchedRule: evaluation.matchedRule } : {}),
         },
       })
-      this.resolved.set(requestId, resolution)
+      this.rememberResolved(requestId, resolution)
       return resolution
     }
 
@@ -202,8 +205,11 @@ export class PermissionBroker {
     const promise = new Promise<PermissionResolution>((resolve) => {
       settle = resolve
     })
-    this.pending.set(requestId, { info, promise, settle })
+    const entry: PendingEntry = { info, promise, settle, visible: false }
+    this.pending.set(requestId, entry)
     await this.notifyPending(sessionId, requestId)
+    const current = this.pending.get(requestId)
+    if (current === entry) current.visible = true
     return promise
   }
 
@@ -268,7 +274,7 @@ export class PermissionBroker {
         policyBasis,
         auto: false,
       }
-      this.resolved.set(requestId, resolution)
+      this.rememberResolved(requestId, resolution)
       await this.notifyPending(info.sessionId, requestId)
       entry.settle(resolution)
       return resolution
@@ -285,11 +291,20 @@ export class PermissionBroker {
   listPending(sessionId?: string): PendingPermissionInfo[] {
     const result: PendingPermissionInfo[] = []
     for (const entry of this.pending.values()) {
+      if (!entry.visible) continue
       if (sessionId === undefined || entry.info.sessionId === sessionId) {
         result.push(entry.info)
       }
     }
     return result
+  }
+
+  private countPending(sessionId: string): number {
+    let count = 0
+    for (const entry of this.pending.values()) {
+      if (entry.info.sessionId === sessionId) count += 1
+    }
+    return count
   }
 
   private buildRequestedEvent(
@@ -311,9 +326,17 @@ export class PermissionBroker {
     }
   }
 
+  private rememberResolved(requestId: string, resolution: PermissionResolution): void {
+    this.resolved.set(requestId, resolution)
+    while (this.resolved.size > this.maxResolvedEntries) {
+      const oldest = this.resolved.keys().next().value
+      if (oldest === undefined) break
+      this.resolved.delete(oldest)
+    }
+  }
+
   private async notifyPending(sessionId: string, requestId: string): Promise<void> {
     if (!this.onPendingCountChange) return
-    const count = this.listPending(sessionId).length
-    await this.onPendingCountChange(sessionId, count, requestId)
+    await this.onPendingCountChange(sessionId, this.countPending(sessionId), requestId)
   }
 }

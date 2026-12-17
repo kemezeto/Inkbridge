@@ -31,6 +31,7 @@ import {
   WorkspaceFileService,
   WorkspaceGitService,
 } from '@inkbridge/workspace'
+import { exportSessionBundle, type SessionExportResult } from './export.js'
 import { WebGateway, type WebGatewayInfo } from './web-gateway.js'
 import { createWorkspaceBridge } from './workspace-bridge.js'
 
@@ -661,6 +662,16 @@ export class HeadlessHost {
         const obj = asObject(params)
         return { content: await this.files.readText(requireString(obj, 'path')) }
       })
+  }
+
+  /** Exports a session as an open-format bundle directory (M1 E2E-7). */
+  async exportSession(sessionId: string, outDir: string): Promise<SessionExportResult> {
+    return exportSessionBundle({
+      dataDir: this.dataDir,
+      sessionId,
+      outDir,
+      store: this.store,
+    })
   }
 
   /** Waits until a pending permission appears for the session (or rejects on timeout). */

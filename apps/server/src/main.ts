@@ -12,9 +12,10 @@ import { ADAPTER_ACP_PACKAGE } from '@inkbridge/adapter-acp'
 import { AGENT_RUNTIME_PACKAGE } from '@inkbridge/agent-runtime'
 import { CORE_PACKAGE } from '@inkbridge/core'
 import { PROTOCOL_VERSION } from '@inkbridge/protocol'
-import { STORAGE_PACKAGE } from '@inkbridge/storage'
+import { openSqlite, SqliteHostStore, STORAGE_PACKAGE } from '@inkbridge/storage'
 import { WORKSPACE_PACKAGE } from '@inkbridge/workspace'
 import { defaultSocketPath, HostDaemon } from './daemon.js'
+import { exportSessionBundle } from './export.js'
 import { HeadlessHost } from './host.js'
 
 function printVersion(): void {
@@ -51,6 +52,7 @@ Usage:
   inkbridge-server --version | --info | --help
   inkbridge-server run-prompt --cwd <dir> --agent-command <cmd> [--agent-arg <arg>]...
       --prompt <text> [--data-dir <dir>] [--allow-asks] [--agent-env KEY=VALUE]...
+  inkbridge-server export --data-dir <dir> --session-id <id> --out <dir>
   inkbridge-server serve --data-dir <dir> --workspace-root <dir> --agent-command <cmd>
       [--agent-arg <arg>]... [--agent-env KEY=VALUE]... [--socket-path <path>]
       [--auth-token <token>] [--web-static <dir>] [--web-port <port>] [--host <addr>]
@@ -87,6 +89,8 @@ function parseFlags(argv: string[]): ParsedArgs {
     '--web-static',
     '--web-port',
     '--host',
+    '--session-id',
+    '--out',
   ])
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -161,6 +165,40 @@ async function runPrompt(argv: string[]): Promise<number> {
   } finally {
     await host.close()
     if (!providedDataDir) fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+}
+
+async function runExport(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv)
+  const dataDir = path.resolve(
+    flags.get('--data-dir')?.[0] ?? path.join(os.homedir(), '.inkbridge'),
+  )
+  const sessionId = flags.get('--session-id')?.[0]
+  const out = flags.get('--out')?.[0]
+  if (!sessionId || !out) {
+    console.error('export requires --session-id and --out (see --help)')
+    return 1
+  }
+  const dbPath = path.join(dataDir, 'inkbridge.db')
+  if (!fs.existsSync(dbPath)) {
+    console.error(`Host data directory not found: ${dataDir}`)
+    return 1
+  }
+  const store = new SqliteHostStore(openSqlite(dbPath))
+  try {
+    const result = await exportSessionBundle({
+      dataDir,
+      sessionId,
+      outDir: path.resolve(out),
+      store,
+    })
+    console.log(JSON.stringify(result.manifest, null, 2))
+    return 0
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    return 1
+  } finally {
+    await store.close()
   }
 }
 
@@ -248,6 +286,9 @@ async function main(): Promise<number> {
   }
   if (args[0] === 'serve') {
     return runServe(args.slice(1))
+  }
+  if (args[0] === 'export') {
+    return runExport(args.slice(1))
   }
   console.error(`Unknown command: ${args[0] ?? ''} (see --help)`)
   return 1

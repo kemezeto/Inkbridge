@@ -95,7 +95,8 @@ describe('storage crash recovery (SQLite WAL + group commit)', () => {
       await store.close()
     }
 
-    const ROUNDS = 40
+    const ROUNDS = Number(process.env.INKBRIDGE_CRASH_ROUNDS ?? 40)
+    if (!Number.isInteger(ROUNDS) || ROUNDS < 1) throw new Error('Invalid INKBRIDGE_CRASH_ROUNDS')
     let totalAcked = 0
     let truncatedTailTests = 0
     let truncatedTailOk = 0

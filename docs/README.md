@@ -29,6 +29,7 @@
 - [M1 Inc 4 报告](m1-notes/inc4-report.md) —— 本地 IPC 访问服务、握手与令牌、请求/幂等、事件订阅与游标补发、客户端 SDK 自动重连与增量缓存交付记录。
 - [M1 Inc 5 报告](m1-notes/inc5-report.md) —— 共享界面层（令牌、时间线、审批、变更集、文件、Git）与 Web 客户端/回环网关交付记录（含未完成项清单）。
 - [M1 Inc 6 报告](m1-notes/inc6-report.md) —— Host 守护进程、Electron 主进程/preload 安全基线、HostSupervisor 与守护进程集成测试交付记录（Electron 运行时验证受限）。
+- [M1 收尾与退出评审准备报告](m1-notes/inc7-m1-exit-review.md) —— M1 完成标准逐项核对、会话导出/200 轮故障注入/浸泡冒烟证据、未解决阻塞项与退出建议。
 - [术语表](glossary.md)
 - [架构决策记录（ADR）](adr/) —— 已作出的决定及其背景。
 

@@ -27,7 +27,7 @@
     "test:e2e:electron": "playwright test --project=electron --pass-with-no-tests",
     "test:perf": "node scripts/not-implemented.mjs test:perf",
     "test:perf:storage": "node tests/perf/storage-bench.mjs",
-    "test:soak": "node scripts/not-implemented.mjs test:soak",
+    "test:soak": "node tests/soak/m1-soak.mjs",
     "test:chaos": "node scripts/not-implemented.mjs test:chaos",
     "verify": "pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm check:licenses && pnpm test:unit && pnpm test:integration && pnpm test:contract && pnpm build",
     "test:perf:terminal": "node tests/perf/terminal-bench.mjs"
