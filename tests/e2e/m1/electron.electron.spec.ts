@@ -98,6 +98,9 @@ test.describe('M1 Electron E2E', () => {
     await waitReady(page)
     await expect(page.getByText('已连接 Host')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('Echo: before host kill')).toBeVisible({ timeout: 30_000 })
+    // Existing sessions remain readable after Host restart; the Agent runtime is not
+    // reattached to old sessions, so continue in a new session.
+    await createSession(page)
     await sendPrompt(page, 'after host restart')
     await expect(page.getByText('Echo: after host restart')).toBeVisible({ timeout: 30_000 })
   })
