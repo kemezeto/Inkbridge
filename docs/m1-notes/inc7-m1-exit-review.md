@@ -116,3 +116,18 @@
 - 新增 Electron E2E 用例 `E2E-6b`：创建会话并完成对话后，通过测试驱动定位 Electron 主进程的 Host 子进程 PID 并 `SIGKILL`；等待 `HostSupervisor` 拉起新 Host（新回环端口），Electron 主窗口随 `onReady` 自动重载到新 URL，UI 重新连接（`已连接 Host`）并显示重启前历史消息；随后新建会话继续对话成功。
 - 测试发现并修正 E2E 时序：必须等待窗口导航到新 Host origin 后再断言/操作；同时明确当前实现语义——Host 重启后旧会话历史可读，但 Agent 运行时不自动重新附着到旧会话（继续对话需新建会话），旧会话自动恢复（ACP `session/load` 重附着）列为后续待办。
 - CI 结果（提交 `5c0fd37`，run `49984776347`）：`e2e-electron` **4/4 通过**（9.8s；E2E-6b 2.3s），`e2e-web` 5/5、ubuntu/macOS/windows `verify` 均通过。
+
+
+## 10. 桌面端打包与产物冒烟（2026-12-17）
+
+- **运行时打包方案**：`scripts/build-desktop-bundle.mjs` 用 esbuild 将 Host 服务端（含工作区/协议/存储等 workspace 包与 `node-pty` JS）打包为 `apps/desktop/build-resources/server/main.mjs`（E2M 输出，带 `createRequire`/`__dirname` banner 兼容 CJS 依赖动态 require），测试代理打包为 `testkit/acp-test-agent.mjs`；`node-pty` 源码先按 Electron ABI 用 `@electron/rebuild` 重新编译，再把 `build/Release/pty.node`（及 `spawn-helper`，若存在）放到 `server/build/Release`，加载器相对 `main.mjs` 解析。原因：electron-builder 的 `extraResources` 默认排除 `node_modules`，且打包后 Host 以 `ELECTRON_RUN_AS_NODE=1` 运行需要匹配 Electron ABI 的原生模块。
+- **打包配置**：`apps/desktop/electron-builder.yml` 的 `extraResources` 指向 `build-resources/server`、`build-resources/testkit` 与 `web/dist`；Linux `executableName: inkbridge`；桌面 `main.ts` 在 `app.isPackaged` 时解析 `process.resourcesPath` 下的 server/web/testkit；移除了桌面未使用的 workspace 依赖。新增根脚本 `bundle:desktop` 与 `package:desktop:linux`。
+- **打包产物冒烟**：`tests/e2e/m1/packaged.electron.spec.ts` 直接启动 `electron-builder --linux dir` 产物（不设置源码路径覆盖），验证：主窗口来自 `127.0.0.1` 网关、创建会话并流式对话、权限批准、以及内置 `node-pty` 的终端面板执行命令。CI 新增 `package-linux` 作业（安装 Electron、构建、打包、校验 `ELECTRON_RUN_AS_NODE=1 ... resources/server/main.mjs --info`、`xvfb-run` 运行产物冒烟）。
+- **CI 结果**（提交 `99ff046`，run `49992104307`）：`package-linux` ✅（产物冒烟 1 passed，2.4s；`verify` ubuntu/macOS/Windows、`e2e-web`、`e2e-electron` 全部 ✅）。产物布局：`resources/{server/main.mjs, server/build/Release/pty.node, testkit/acp-test-agent.mjs, web/...}`。
+- **许可证**：electron-builder 引入的仅开发期打包工具传递依赖（`argparse` Python-2.0、`sanitize-filename`/`truncate-utf8-bytes`/`utf8-byte-length` WTFPL 等）经评审加入 `scripts/check-licenses.mjs` 允许列表并注明“dev-only packaging tooling; not shipped”。
+- **仍未完成**：AppImage/deb（以及 macOS dmg/zip、Windows nsis）安装包的实际构建、代码签名/校验和/SBOM 与安装后启动验证；目前仅验证 `--linux dir` 未压缩应用目录。
+
+### 10.1 更新后的阻塞项摘要
+
+- 已消除：Linux 未压缩打包产物启动验证、Web/Electron E2E 运行、macOS/Windows CI 基础校验。
+- 仍余：安装包构建与签名（三平台）、Electron 内旧会话 Agent 重附着、体验探针 B-1~B-10、正式可用性测试/设计走查、8 小时浸泡、真实磁盘写满/只读、Windows 全量集成、Radix/Tailwind/Lucide、`safeStorage`。
