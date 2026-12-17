@@ -136,7 +136,7 @@ function createWindow(url: string): void {
     show: false,
     title: 'Inkbridge',
     webPreferences: {
-      preload: path.join(currentDir, 'preload.js'),
+      preload: path.join(currentDir, 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
