@@ -35,4 +35,4 @@ Electron E2E 规格尚待 Electron 二进制可运行后补充（`*.electron.spe
   xvfb-run -a env INKBRIDGE_PACKAGED_EXECUTABLE="$PWD/apps/desktop/release/linux-unpacked/inkbridge" \
     pnpm exec playwright test --project=electron tests/e2e/m1/packaged.electron.spec.ts
   ```
-- GitHub Actions `main.yml` 的 `package-linux` 作业执行上述打包与冒烟（2026-12-17 通过，2.4s）。
+- GitHub Actions `main.yml` 的 `package-linux` 作业构建 AppImage + deb，并对未压缩目录与 AppImage 解包产物分别运行该冒烟（2026-12-17 均通过，2.2~4.4s），同时校验 deb/AppImage 内嵌 Host 的 `--info`。

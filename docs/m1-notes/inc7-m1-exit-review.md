@@ -131,3 +131,13 @@
 
 - 已消除：Linux 未压缩打包产物启动验证、Web/Electron E2E 运行、macOS/Windows CI 基础校验。
 - 仍余：安装包构建与签名（三平台）、Electron 内旧会话 Agent 重附着、体验探针 B-1~B-10、正式可用性测试/设计走查、8 小时浸泡、真实磁盘写满/只读、Windows 全量集成、Radix/Tailwind/Lucide、`safeStorage`。
+
+
+## 11. Linux 安装包构建与验证（2026-12-17）
+
+- `package-linux` 作业改为构建 **AppImage + deb**（`electron-builder --linux`，`artifactName: Inkbridge-0.0.0.${ext}`，Linux `maintainer`/`homepage` 已配置），并在 CI 中验证：
+  - 产物：`Inkbridge-0.0.0.AppImage`（约 121 MB，ELF x86-64）、`Inkbridge-0.0.0.deb`（约 98 MB，`Package: inkbridge`、`Version: 0.0.0`，包含 `/opt/Inkbridge/resources/server/main.mjs` 等）。
+  - `dpkg-deb -x` 解包产物与 AppImage `--appimage-extract` 解包产物分别以 `ELECTRON_RUN_AS_NODE=1 .../resources/server/main.mjs --info` 启动成功（`protocolVersion: 1`）。
+  - 未压缩目录产物冒烟 1 passed（4.8s）；**AppImage 解包后的桌面应用**同样通过打包冒烟（1 passed，2.5s；包含会话对话、权限审批、内置 `node-pty` 终端）。
+- CI 结果（提交 `ae5321c`，run `49993999619`）：`package-linux` ✅，`verify` ubuntu/macOS/Windows ✅，`e2e-web` ✅，`e2e-electron` ✅。
+- **仍未完成**：AppImage/deb 的安装后系统集成验证（桌面菜单/图标、卸载）、校验和/SBOM/Sigstore 签名、代码签名；macOS（dmg/zip）与 Windows（nsis）安装包构建与启动验证（需对应 Runner）；Windows 全量集成测试、旧会话 Agent 重附着、体验探针 B-1~B-10、可用性测试/设计走查、8 小时浸泡、真实磁盘写满/只读、Radix/Tailwind/Lucide、`safeStorage`。
