@@ -25,7 +25,7 @@
 | E2E-3 变更集与 Git 提交 | 变更集单元测试、`workspace.services` 集成测试、ChangeSetPanel/GitPanel 组件测试、**Web Chromium E2E 含 diff/接受/Git 提交（CI 通过）** | **部分**：Web 端到端已通过；Electron 未单独覆盖 |
 | E2E-4 终端与 Agent 命令 | TerminalService PTY 单元测试、`terminal-access` 集成测试、CommandRunner 审批/中断测试、TerminalPanel 组件测试、**Web Chromium E2E 终端输入输出（CI 通过）** | **部分**：Web 端到端已通过；Electron 未单独覆盖 |
 | E2E-5 Web 客户端同 Host | WebGateway 集成测试、AccessClient 多客户端订阅一致性、Web 构建、**Web Chromium E2E 双客户端同步审批（CI 通过）** | ✅ **完成**（Web 双客户端端到端通过；桌面壳内嵌同一 Host/Web 网关） |
-| E2E-6 崩溃与恢复 | 存储 200 轮 `SIGKILL` + 截断恢复；HostDaemon `SIGKILL` 后重启保留会话；Agent 崩溃隔离（C-8）；**Electron 窗口重载持久化、Agent 崩溃后新会话、Host `SIGKILL` 监督重启/重连/历史保留并新会话继续（CI 通过）** | **部分**：旧会话在 Host 重启后未自动重新附着 Agent（可读历史，继续对话需新建会话）；打包产物未验证 |
+| E2E-6 崩溃与恢复 | 存储 200 轮 `SIGKILL` + 截断恢复；HostDaemon `SIGKILL` 后重启保留会话；Agent 崩溃隔离（C-8）；**Electron 窗口重载持久化、Agent 崩溃后新会话、Host `SIGKILL` 监督重启/重连/历史保留并同一会话重附着继续对话（CI 通过）**；打包产物冒烟通过 | ✅ **功能完成**（断线/恢复精确耗时 ≤1s/≤2s 留待体验探针测量） |
 | E2E-7 导出开放格式 | 导出/独立校验/篡改检测/CLI 集成测试 | ✅ **完成**（开放目录包格式；与 [12](../12-m1-acceptance.md) 所述 manifest + events JSONL + objects 结构一致） |
 
 ### 2.2 其他完成标准
@@ -129,8 +129,8 @@
 
 ### 10.1 更新后的阻塞项摘要
 
-- 已消除：Linux 未压缩打包产物启动验证、Web/Electron E2E 运行、macOS/Windows CI 基础校验。
-- 仍余：安装包构建与签名（三平台）、Electron 内旧会话 Agent 重附着、体验探针 B-1~B-10、正式可用性测试/设计走查、8 小时浸泡、真实磁盘写满/只读、Windows 全量集成、Radix/Tailwind/Lucide、`safeStorage`。
+- 已消除：Linux 未压缩打包产物启动验证、Web/Electron E2E 运行、macOS/Windows CI 基础校验、旧会话 Agent 重附着（见第 12 节）、Linux AppImage/deb 构建与解包冒烟。
+- 仍余：安装包签名/校验和/SBOM 与 macOS/Windows 安装包、体验探针 B-1~B-10、正式可用性测试/设计走查、8 小时浸泡、真实磁盘写满/只读、Windows 全量集成、Radix/Tailwind/Lucide、`safeStorage`。
 
 
 ## 11. Linux 安装包构建与验证（2026-12-17）
@@ -141,3 +141,16 @@
   - 未压缩目录产物冒烟 1 passed（4.8s）；**AppImage 解包后的桌面应用**同样通过打包冒烟（1 passed，2.5s；包含会话对话、权限审批、内置 `node-pty` 终端）。
 - CI 结果（提交 `ae5321c`，run `49993999619`）：`package-linux` ✅，`verify` ubuntu/macOS/Windows ✅，`e2e-web` ✅，`e2e-electron` ✅。
 - **仍未完成**：AppImage/deb 的安装后系统集成验证（桌面菜单/图标、卸载）、校验和/SBOM/Sigstore 签名、代码签名；macOS（dmg/zip）与 Windows（nsis）安装包构建与启动验证（需对应 Runner）；Windows 全量集成测试、旧会话 Agent 重附着、体验探针 B-1~B-10、可用性测试/设计走查、8 小时浸泡、真实磁盘写满/只读、Radix/Tailwind/Lucide、`safeStorage`。
+
+
+## 12. Host 重启后旧会话重附着（ACP session/resume，2026-12-17）
+
+- **元数据持久化**：`session.status_changed`（starting → idle）载荷增加可选的 `agentSessionId` 与 `cwd`；不新增事件类型、不改变既有事件数量/序列，导出与投影兼容。
+- **客户端**：`AcpAgentClient` 新增 `resumeSession(sessionId, cwd)`（`session/resume`）与 `loadSession(sessionId, cwd)`（`session/load`，加载期间抑制回放历史通知以免重复写入 Host 事件日志）。
+- **重附着流程**：`AcpSessionRunner.prompt` 在同一 Host 生命周期内无活跃条目时，读取会话事件恢复 `acpSessionId` 与 `cwd`，为新会话启动 Agent 进程，优先 `session/resume`，否则 `session/load`；恢复 `turnCounter`（由历史 `turn.started` 计数）；失败则显式将会话标记 failed 并返回错误（`acp_reattach_failed`），不影响其他会话。支持能力由测试代理声明（`loadSession: true`、`sessionCapabilities.resume: {}`）。
+- **测试**：
+  - 新增 `tests/integration/session-reattach.test.ts`：关闭并重开同一数据目录的 Host 后，旧会话保持 idle，`prompt` 触发重附着并成功完成；`seq` 连续、轮次 id 为 `turn-1`/`turn-2`、投影消息完整保留。
+  - Electron E2E `E2E-6b` 改为 Host `SIGKILL` → 监督重启 → 重连后**在原会话直接继续对话**（不再新建会话）。
+  - 契约 C-1 更新为测试代理新能力值。
+- **CI 结果**（提交 `be6e125`，run `49998423182`）：全部作业通过（`e2e-electron`、`e2e-web`、`package-linux`、ubuntu/macOS/Windows `verify`；集成 9 文件/17 测试、单元 76、契约 19）。
+- **限制**：仅支持持久化的 idle 会话自动重附着；failed/ended 会话不可继续；仅声明 resume/load 能力的 Agent 支持该流程（不支持时给出明确错误并标记失败）。

@@ -23,7 +23,7 @@ Electron E2E 规格尚待 Electron 二进制可运行后补充（`*.electron.spe
 ## M1 Electron E2E（Inc 7）
 
 - `m1/electron-helpers.ts`：通过 Playwright `_electron` 启动构建后的桌面壳（隔离 `INKBRIDGE_DATA_DIR` / `XDG_CONFIG_HOME` 与临时 Git 工作区，默认测试代理）。
-- `m1/electron.electron.spec.ts`（4 项）：E2E-1 安全基线与核心对话/权限审批、E2E-2 拒绝权限、E2E-6b Host `SIGKILL` 监督重启/重连/历史保留并新会话继续、E2E-6 窗口重载持久化 + Agent 崩溃隔离与后续新会话。
+- `m1/electron.electron.spec.ts`（4 项）：E2E-1 安全基线与核心对话/权限审批、E2E-2 拒绝权限、E2E-6b Host `SIGKILL` 监督重启/重连/历史保留并在同一会话重附着继续对话、E2E-6 窗口重载持久化 + Agent 崩溃隔离与后续新会话。
 - 本地（无 Electron 二进制）可用 `pnpm exec playwright test --project=electron --list` 校验发现；GitHub Actions `main.yml` 的 `e2e-electron` 作业通过 `pnpm install --allow-build electron` + `xvfb-run -a pnpm test:e2e:electron` 运行，2026-12-17 4/4 通过（9.8s）。Linux 无显示环境需要 `xvfb-run`；渲染进程 `preload` 必须是 CommonJS（`src/preload.cts` → `dist/preload.cjs`）。
 
 ## 打包产物冒烟（Linux unpacked）
