@@ -16,6 +16,6 @@ Playwright 端到端测试。Web 用例以 `*.web.spec.ts` 结尾，Electron 用
   pnpm exec playwright install --with-deps chromium
   pnpm test:e2e:web
   ```
-- 当前环境未安装 Chromium，因此仅通过 `pnpm exec playwright test --list` 校验用例可被解析/发现，真实浏览器执行待在具备浏览器的环境/CI 运行。
+- 本地环境未安装 Chromium（仅用 `playwright test --list` 校验发现）；GitHub Actions `main.yml` 的 `e2e-web` 作业已安装 Chromium 并实际执行，2026-12-17 运行 5/5 通过（约 9.2s）。
 
 Electron E2E 规格尚待 Electron 二进制可运行后补充（`*.electron.spec.ts`）。

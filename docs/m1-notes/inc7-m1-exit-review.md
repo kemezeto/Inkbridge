@@ -20,11 +20,11 @@
 
 | 场景 | 实现与自动化证据 | 状态 |
 | --- | --- | --- |
-| E2E-1 核心会话闭环 | ACP 契约 C-1~C-3、集成/网关测试、UI 时间线组件测试覆盖协议/投影/渲染逻辑 | **部分**：真实 Electron/浏览器端到端未运行（环境无二进制） |
-| E2E-2 权限拦截与审计 | 契约 C-4、权限矩阵/工作区集成测试、PermissionCard jsdom 交互测试（结构化事实、批准/拒绝/取消） | **部分**：真实 UI E2E 未运行 |
-| E2E-3 变更集与 Git 提交 | 变更集单元测试（增/改/删、逐字节还原、二进制）、`workspace.services` 集成测试（Agent 写入→变更集→事件→接受/丢弃）、ChangeSetPanel/GitPanel 组件测试 | **部分**：真实 UI E2E 未运行；Git 提交界面已实现，真实浏览器表单流程未走 |
-| E2E-4 终端与 Agent 命令 | TerminalService PTY 单元测试（回显/吞吐/中断）、`terminal-access` 集成测试（流式输出/输入/resize/关闭）、CommandRunner 审批/中断测试、TerminalPanel 组件测试 | **部分**：真实 UI E2E 未运行 |
-| E2E-5 Web 客户端同 Host | WebGateway 集成测试（HTTP/WS/令牌/CSP/Host 校验）、AccessClient 多客户端订阅一致性与重连补齐、Web 构建通过 | **部分**：真实浏览器双上下文 E2E 未运行 |
+| E2E-1 核心会话闭环 | ACP 契约 C-1~C-3、集成/网关测试、UI 时间线组件测试、**Web Chromium E2E（CI 通过）** | **部分**：Web 端到端已通过；Electron 端到端未运行（环境无二进制） |
+| E2E-2 权限拦截与审计 | 契约 C-4、权限矩阵/工作区集成测试、PermissionCard jsdom 交互测试、**Web Chromium E2E（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
+| E2E-3 变更集与 Git 提交 | 变更集单元测试、`workspace.services` 集成测试、ChangeSetPanel/GitPanel 组件测试、**Web Chromium E2E 含 diff/接受/Git 提交（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
+| E2E-4 终端与 Agent 命令 | TerminalService PTY 单元测试、`terminal-access` 集成测试、CommandRunner 审批/中断测试、TerminalPanel 组件测试、**Web Chromium E2E 终端输入输出（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
+| E2E-5 Web 客户端同 Host | WebGateway 集成测试、AccessClient 多客户端订阅一致性、Web 构建、**Web Chromium E2E 双客户端同步审批（CI 通过）** | **部分**：Web 端到端已通过；Electron 未运行 |
 | E2E-6 崩溃与恢复 | 存储 200 轮 `SIGKILL` + 截断恢复；HostDaemon `SIGKILL` 后同目录重启保留会话与消息、清理陈旧套接字；Agent 回合中崩溃仅本会话失败、新会话可用（C-8） | **部分**：Electron 界面/桌面 Host kill 与窗口重载交互未运行 |
 | E2E-7 导出开放格式 | 导出/独立校验/篡改检测/CLI 集成测试 | ✅ **完成**（开放目录包格式；与 [12](../12-m1-acceptance.md) 所述 manifest + events JSONL + objects 结构一致） |
 
@@ -46,7 +46,7 @@
 
 ## 3. 未解决阻塞项（按优先级）
 
-1. **环境二进制阻塞**：Electron 二进制（GitHub Releases）下载超时、Playwright Chromium 未安装 → 阻断 Web/Electron E2E、桌面安全基线运行时验证、打包产物启动验证、体验探针 B-1~B-10、可用性测试中的真实界面操作。
+1. **环境二进制阻塞**：本地环境无 Electron 二进制（GitHub Releases 下载超时）与 Chromium；但 GitHub Actions 的 `e2e-web` 作业已安装 Chromium 并运行通过 5 个 Web E2E 用例。剩余阻断为 **Electron/桌面** E2E、桌面安全基线运行时验证、打包产物启动验证、体验探针 B-1~B-10、可用性测试中的桌面操作。
 2. **8 小时浸泡与内存增长**：需在独立 Runner 运行 `node tests/soak/m1-soak.mjs 28800`；若 RSS/堆仍持续增长，需定位并修复后重测。补齐磁盘写满/只读、界面重载恢复测试。
 3. **正式可用性/设计验证**：≥5 名目标用户任务测试（成功率 ≥80%）、5 秒测试（≥4/5）、逐条设计准则走查与手动流畅度走查。
 4. **功能/体验遗留**：CodeMirror 6 文件/diff 查看、长列表虚拟化、Radix/Tailwind/Lucide 接入（ADR-0007 选型）；`safeStorage` 密钥库；Electron 托盘/菜单/自动更新；打包配置与服务器运行时依赖随包分发。
@@ -86,3 +86,14 @@
 
 - 长列表虚拟化（TanStack Virtual，条目 ≥ 80 自动启用）与 CodeMirror 6 懒加载已实现；初始 Web JS gzip 降至 180.00 KB（异步加载 CodeMirror chunk 共约 84 KB）。详见 [Inc 5 报告第 8 节](inc5-report.md)。
 - 阻塞项 4 中的"虚拟化"代码侧已消除（真实浏览器滚动性能与虚拟化交互仍待 Chromium 验证）；剩余 Radix/Tailwind/Lucide、safeStorage、打包等不变。
+
+
+## 8. CI 修复与真实浏览器 E2E 通过（2026-12-17）
+
+- 发现此前 GitHub Actions `Main` 工作流在 macOS/Windows 失败并在本次修复：
+  - **Windows**：checkout 的 CRLF 导致 Biome 格式检查报 156 个行尾错误 → 增加 `.gitattributes`（`* text=auto eol=lf`）并把 Biome `formatter.lineEnding` 设为 `lf`；Windows 目前执行静态检查 + 单元测试（POSIX Unix socket/PTY 集成套件在 Linux/macOS 执行），并修复 secret-store 模式下 chmod 断言。Windows 作业已通过。
+  - **macOS**：node-pty 预构建 `spawn-helper` 缺少可执行位导致 `posix_spawnp failed` → 仓库 `postinstall` 脚本自动为其补 `+x`；macOS 临时目录 `/var → /private/var` 与 `/home` 符号链接导致工作区/敏感路径比较不一致 → `HeadlessHost` 规范化 dataDir/workspaceRoot 并同时保留敏感路径的原始/规范形式；契约测试辅助改用规范路径并延长慢速 Runner 超时。macOS 作业已通过（22 文件/76 单元 + 8 文件/16 集成 + 19 契约全部通过）。
+  - **崩溃竞态**：`AcpSessionRunner` 中 prompt 拒绝与进程退出回调可能并发 `markFailed` 导致同会话追加冲突并双双失败 → 进入失败处理前先标记 `closing`，并对 `markFailed` 增加读取重试。
+- **真实浏览器 E2E 结果**：`Main` 工作流 `e2e-web` 作业在 `ubuntu-latest` 的 Chromium 中运行 `tests/e2e/m1/web.web.spec.ts`，**5/5 通过**（E2E-1 1.4s、E2E-2 1.2s、E2E-3 1.6s、E2E-4 3.0s、E2E-5 1.4s，总计约 9.2s；运行 `playwright test` 使用真实构建产物与 Host 守护进程）。同时修复了 CodeMirror 懒加载瞬间回退 `<pre>` 与编辑器 DOM 并存导致的文本重复/定位歧义。
+- **最终 CI 状态**（提交 `902e731`，run `49965375940`）：`verify (ubuntu-latest)` ✅、`verify (macos-latest)` ✅、`verify (windows-latest)` ✅（静态检查+单元）、`e2e-web` ✅。
+- 仍未完成：Electron 桌面 E2E/打包/安全基线运行时验证、8 小时浸泡、体验探针与可用性/设计走查、真实磁盘写满/只读测试、Windows 全量集成套件。
