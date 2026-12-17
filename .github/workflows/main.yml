@@ -72,5 +72,29 @@ jobs:
       - run: pnpm build
       - run: xvfb-run -a pnpm test:e2e:electron
 
+  package-linux:
+    name: package-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies (including Electron binary)
+        run: pnpm install --frozen-lockfile --allow-build electron
+      - run: pnpm build
+      - run: node scripts/build-desktop-bundle.mjs
+      - name: Build Linux unpacked desktop app
+        run: pnpm --filter @inkbridge/desktop exec electron-builder --linux dir --publish never
+      - name: Packaged desktop smoke (xvfb + Electron)
+        run: >-
+          xvfb-run -a env
+          INKBRIDGE_PACKAGED_EXECUTABLE="$PWD/apps/desktop/release/linux-unpacked/inkbridge"
+          pnpm exec playwright test --project=electron tests/e2e/m1/packaged.electron.spec.ts
+
   # TODO(Inc 5/6): add full Web E2E, Electron E2E matrix, coverage summary and build/packaging smoke.
   # TODO(Inc 1): enforce benchmark regression gate (baseline stored from M1 reference machine).

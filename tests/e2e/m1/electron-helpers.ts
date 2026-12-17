@@ -23,13 +23,14 @@ export interface TestElectronApp {
   stop: () => Promise<void>
 }
 
-/**
- * Launches the built Electron desktop shell with an isolated data dir and temporary Git
- * workspace, backed by the deterministic ACP test agent, and waits for the main window.
- */
-export async function launchTestElectron(): Promise<TestElectronApp> {
-  const requireFromDesktop = createRequire(desktopPackage)
-  const electronPath = requireFromDesktop('electron') as unknown as string
+interface IsolatedFixture {
+  root: string
+  dataDir: string
+  workspaceRoot: string
+  configHome: string
+}
+
+function createIsolatedFixture(): IsolatedFixture {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inkbridge-electron-'))
   const dataDir = path.join(root, 'data')
   const rawWorkspaceRoot = path.join(root, 'workspace')
@@ -46,6 +47,32 @@ export async function launchTestElectron(): Promise<TestElectronApp> {
   git(['config', 'commit.gpgsign', 'false'])
   git(['add', '.'])
   git(['commit', '-m', 'chore: initial commit'])
+  return { root, dataDir, workspaceRoot, configHome }
+}
+
+async function awaitWindow(app: ElectronApplication): Promise<Page> {
+  const page = await app.firstWindow({ timeout: 60_000 })
+  await page.waitForLoadState('domcontentloaded')
+  return page
+}
+
+async function stopApp(app: ElectronApplication, root: string): Promise<void> {
+  try {
+    await app.close()
+  } catch {
+    // ignore close errors during cleanup
+  }
+  fs.rmSync(root, { recursive: true, force: true })
+}
+
+/**
+ * Launches the built Electron desktop shell (source layout) with an isolated data dir and
+ * temporary Git workspace, backed by the deterministic ACP test agent, and waits for the main window.
+ */
+export async function launchTestElectron(): Promise<TestElectronApp> {
+  const requireFromDesktop = createRequire(desktopPackage)
+  const electronPath = requireFromDesktop('electron') as unknown as string
+  const fixture = createIsolatedFixture()
 
   const app = await electron.launch({
     executablePath: electronPath,
@@ -56,25 +83,52 @@ export async function launchTestElectron(): Promise<TestElectronApp> {
       INKBRIDGE_SERVER_ENTRY: serverEntry,
       INKBRIDGE_WEB_DIST: webDist,
       INKBRIDGE_TEST_AGENT: testAgent,
-      INKBRIDGE_DATA_DIR: dataDir,
-      INKBRIDGE_WORKSPACE_ROOT: workspaceRoot,
-      XDG_CONFIG_HOME: configHome,
+      INKBRIDGE_DATA_DIR: fixture.dataDir,
+      INKBRIDGE_WORKSPACE_ROOT: fixture.workspaceRoot,
+      XDG_CONFIG_HOME: fixture.configHome,
       ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
     } as NodeJS.ProcessEnv,
     timeout: 60_000,
   })
-  const page = await app.firstWindow({ timeout: 60_000 })
-  await page.waitForLoadState('domcontentloaded')
-
-  const stop = async (): Promise<void> => {
-    try {
-      await app.close()
-    } catch {
-      // ignore close errors during cleanup
-    }
-    fs.rmSync(root, { recursive: true, force: true })
+  const page = await awaitWindow(app)
+  return {
+    app,
+    page,
+    root: fixture.root,
+    dataDir: fixture.dataDir,
+    workspaceRoot: fixture.workspaceRoot,
+    stop: () => stopApp(app, fixture.root),
   }
-  return { app, page, root, dataDir, workspaceRoot, stop }
+}
+
+/**
+ * Launches a packaged desktop executable (e.g. electron-builder linux-unpacked/inkbridge) with
+ * no source-path overrides, exercising the bundled server/testkit resources.
+ */
+export async function launchPackagedElectron(executablePath: string): Promise<TestElectronApp> {
+  const fixture = createIsolatedFixture()
+  const app = await electron.launch({
+    executablePath,
+    args: ['--no-sandbox', '--disable-gpu'],
+    cwd: repoRoot,
+    env: {
+      ...process.env,
+      INKBRIDGE_DATA_DIR: fixture.dataDir,
+      INKBRIDGE_WORKSPACE_ROOT: fixture.workspaceRoot,
+      XDG_CONFIG_HOME: fixture.configHome,
+      ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
+    } as NodeJS.ProcessEnv,
+    timeout: 60_000,
+  })
+  const page = await awaitWindow(app)
+  return {
+    app,
+    page,
+    root: fixture.root,
+    dataDir: fixture.dataDir,
+    workspaceRoot: fixture.workspaceRoot,
+    stop: () => stopApp(app, fixture.root),
+  }
 }
 
 /** Finds the embedded Host daemon PID (direct child of the Electron main process). Linux/macOS. */

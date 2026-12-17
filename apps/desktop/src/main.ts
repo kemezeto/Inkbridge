@@ -12,9 +12,10 @@ let supervisor: HostSupervisor | null = null
 let quitting = false
 let allowedOrigin = ''
 
-function resourcePath(envKey: string, devRelativePath: string): string {
+function resourcePath(envKey: string, devRelativePath: string, packagedPath?: string): string {
   const fromEnv = process.env[envKey]
   if (fromEnv && fromEnv.length > 0) return path.resolve(fromEnv)
+  if (app.isPackaged && packagedPath) return packagedPath
   return path.resolve(currentDir, devRelativePath)
 }
 
@@ -25,12 +26,18 @@ interface DesktopPaths {
 }
 
 function resolvePaths(): DesktopPaths {
+  const resources = process.resourcesPath
   return {
-    serverEntry: resourcePath('INKBRIDGE_SERVER_ENTRY', '../../server/dist/main.js'),
-    webStaticDir: resourcePath('INKBRIDGE_WEB_DIST', '../../web/dist'),
+    serverEntry: resourcePath(
+      'INKBRIDGE_SERVER_ENTRY',
+      '../../server/dist/main.js',
+      path.join(resources, 'server', 'main.mjs'),
+    ),
+    webStaticDir: resourcePath('INKBRIDGE_WEB_DIST', '../../web/dist', path.join(resources, 'web')),
     testAgentPath: resourcePath(
       'INKBRIDGE_TEST_AGENT',
       '../../../packages/testkit/dist/acp-test-agent.js',
+      path.join(resources, 'testkit', 'acp-test-agent.mjs'),
     ),
   }
 }

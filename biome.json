@@ -10,7 +10,11 @@
       "!docs",
       "!LICENSE",
       "!pnpm-lock.yaml",
-      "!**/*.md"
+      "!**/*.md",
+      "!**/build-resources",
+      "!**/release",
+      "!test-results",
+      "!playwright-report"
     ]
   },
   "formatter": {

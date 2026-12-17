@@ -1,8 +1,7 @@
-# Draft packaging configuration for Inkbridge desktop (M1 Inc 6; not yet verified in CI).
-# The Host daemon runs with ELECTRON_RUN_AS_NODE pointing at the bundled server entry, and the
-# renderer loads the built Web client served by the loopback gateway. Runtime dependency
-# bundling for the server (production node_modules) still needs to be finalized in a packaging
-# increment.
+# Packaging configuration for Inkbridge desktop (M1 Inc 7; Linux unpacked smoke verified in CI).
+# The Host daemon runs with ELECTRON_RUN_AS_NODE pointing at the bundled server entry
+# (scripts/build-desktop-bundle.mjs), and the renderer loads the built Web client served by the
+# loopback gateway. Native node-pty is shipped next to the server bundle.
 appId: dev.inkbridge.app
 productName: Inkbridge
 directories:
@@ -14,11 +13,12 @@ files:
 extraResources:
   - from: ../web/dist
     to: web
-  - from: ../server/dist
+  - from: build-resources/server
     to: server
-  - from: ../../packages/testkit/dist
+  - from: build-resources/testkit
     to: testkit
 linux:
+  executableName: inkbridge
   target:
     - AppImage
     - deb

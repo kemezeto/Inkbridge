@@ -26,3 +26,7 @@ data/
 
 # spikes: never install or build inside archived prototypes
 spikes/**/node_modules/
+
+# desktop packaging outputs
+apps/desktop/build-resources/
+apps/desktop/release/

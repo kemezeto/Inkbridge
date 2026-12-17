@@ -20,6 +20,10 @@ const ALLOWED = new Set([
   // BlueOak-1.0.0 (graceful-fs via electron tooling), CC-BY-4.0 (caniuse-lite data via browserslist).
   'BlueOak-1.0.0',
   'CC-BY-4.0',
+  // Approved in M1 Inc 7 (dev-only packaging tooling via electron-builder; not shipped):
+  // Python-2.0 (argparse), WTFPL (sanitize-filename, truncate-utf8-bytes, utf8-byte-length).
+  'Python-2.0',
+  'WTFPL',
 ])
 
 function normalizeLicense(pkg) {

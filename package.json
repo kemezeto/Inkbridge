@@ -31,13 +31,16 @@
     "test:chaos": "pnpm build && node tests/chaos/run.mjs",
     "verify": "pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm check:licenses && pnpm test:unit && pnpm test:integration && pnpm test:contract && pnpm build",
     "test:perf:terminal": "node tests/perf/terminal-bench.mjs",
-    "postinstall": "node scripts/postinstall.mjs"
+    "postinstall": "node scripts/postinstall.mjs",
+    "bundle:desktop": "pnpm build && node scripts/build-desktop-bundle.mjs",
+    "package:desktop:linux": "pnpm build && node scripts/build-desktop-bundle.mjs && pnpm --filter @inkbridge/desktop exec electron-builder --linux dir --publish never"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@playwright/test": "^1.66.0",
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "^4.1.12",
+    "esbuild": "0.28.2",
     "turbo": "^2.11.16",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
