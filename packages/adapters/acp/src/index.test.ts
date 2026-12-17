@@ -34,17 +34,18 @@ function makeBinDir(files: string[]): string {
 
 const existsExecutable = (candidate: string): boolean => fs.existsSync(candidate)
 const hostPlatform = process.platform
+const hostBinary = (name: string): string => (hostPlatform === 'win32' ? `${name}.CMD` : name)
 
 describe('ACP adapter discovery', () => {
-  it('finds executables on POSIX PATH and via direct paths', () => {
-    const bin = makeBinDir(['opencode'])
+  it('finds executables on host PATH and via direct paths', () => {
+    const bin = makeBinDir([hostBinary('opencode')])
     expect(
       findExecutableOnPath('opencode', {
         pathEnv: bin,
         platform: hostPlatform,
         isExecutable: existsExecutable,
       }),
-    ).toBe(path.join(bin, 'opencode'))
+    ).toBe(path.join(bin, hostBinary('opencode')))
     expect(
       findExecutableOnPath('missing-agent', {
         pathEnv: bin,
@@ -53,12 +54,12 @@ describe('ACP adapter discovery', () => {
       }),
     ).toBeNull()
     expect(
-      findExecutableOnPath(path.join(bin, 'opencode'), {
+      findExecutableOnPath(path.join(bin, hostBinary('opencode')), {
         pathEnv: '',
         platform: hostPlatform,
         isExecutable: existsExecutable,
       }),
-    ).toBe(path.join(bin, 'opencode'))
+    ).toBe(path.join(bin, hostBinary('opencode')))
   })
 
   it('simulates Windows PATHEXT resolution', () => {
@@ -77,7 +78,7 @@ describe('ACP adapter discovery', () => {
   })
 
   it('detects all presets and falls back to alternate command names', () => {
-    const bin = makeBinDir(['claude-code-acp'])
+    const bin = makeBinDir([hostBinary('claude-code-acp')])
     const detections = detectAcpAdapters({
       pathEnv: bin,
       platform: hostPlatform,
@@ -86,19 +87,19 @@ describe('ACP adapter discovery', () => {
     expect(detections).toHaveLength(ACP_LAUNCH_PRESETS.length)
     const claude = detections.find((item) => item.preset.id === 'claude-agent-acp')
     expect(claude).toMatchObject({ available: true })
-    expect(claude?.resolvedCommand).toBe(path.join(bin, 'claude-code-acp'))
+    expect(claude?.resolvedCommand).toBe(path.join(bin, hostBinary('claude-code-acp')))
     const opencode = detections.find((item) => item.preset.id === 'opencode')
     expect(opencode).toMatchObject({ available: false, resolvedCommand: null })
   })
 
   it('resolves launch commands with explicit paths and reports actionable errors', () => {
-    const bin = makeBinDir(['opencode'])
+    const bin = makeBinDir([hostBinary('opencode')])
     const resolved = resolveAdapterLaunch('opencode', {
       pathEnv: bin,
       platform: hostPlatform,
       isExecutable: existsExecutable,
     })
-    expect(resolved.command).toBe(path.join(bin, 'opencode'))
+    expect(resolved.command).toBe(path.join(bin, hostBinary('opencode')))
     expect(resolved.args).toEqual(['acp'])
     expect(resolveAdapterLaunch('codex-acp', { executablePath: '/opt/codex-acp' }).command).toBe(
       path.resolve('/opt/codex-acp'),
