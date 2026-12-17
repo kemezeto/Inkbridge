@@ -1,6 +1,8 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { AccessMethodError, AccessServer } from '@inkbridge/access'
 import type {
   AcpClientBridge,
   AgentCapabilitiesView,
@@ -19,7 +21,7 @@ import {
   SessionEngine,
   type SessionRecord,
 } from '@inkbridge/core'
-import type { Actor } from '@inkbridge/protocol'
+import { type Actor, PROTOCOL_VERSION } from '@inkbridge/protocol'
 import { ContentAddressedBlobStore, openSqlite, SqliteHostStore } from '@inkbridge/storage'
 import {
   ChangeSetService,
@@ -70,6 +72,9 @@ export class HeadlessHost {
   readonly policy: PermissionPolicy
   private readonly options: HeadlessHostOptions
   private readonly changeSetIds: Map<string, string>
+  private readonly accessHolder: { server?: AccessServer }
+  private accessServer: AccessServer | null = null
+  private accessInfo: { socketPath: string; authToken: string } | null = null
 
   private constructor(
     options: HeadlessHostOptions,
@@ -85,6 +90,7 @@ export class HeadlessHost {
       git: WorkspaceGitService
       policy: PermissionPolicy
       changeSetIds: Map<string, string>
+      accessHolder: { server?: AccessServer }
     },
   ) {
     this.options = options
@@ -101,6 +107,7 @@ export class HeadlessHost {
     this.terminals = parts.terminals
     this.git = parts.git
     this.changeSetIds = parts.changeSetIds
+    this.accessHolder = parts.accessHolder
   }
 
   static async open(options: HeadlessHostOptions): Promise<HeadlessHost> {
@@ -108,7 +115,13 @@ export class HeadlessHost {
     fs.mkdirSync(options.workspaceRoot, { recursive: true })
     const dbPath = path.join(options.dataDir, 'inkbridge.db')
     const store = new SqliteHostStore(openSqlite(dbPath))
-    const engine = new SessionEngine({ store })
+    const accessHolder: { server?: AccessServer } = {}
+    const engine = new SessionEngine({
+      store,
+      onEvents: (sessionId, events) => {
+        accessHolder.server?.notifyEvents(sessionId, events)
+      },
+    })
 
     const defaultSensitive = [
       options.dataDir,
@@ -210,6 +223,7 @@ export class HeadlessHost {
       git,
       policy,
       changeSetIds,
+      accessHolder,
     })
   }
 
@@ -295,6 +309,213 @@ export class HeadlessHost {
     return changeSetId
   }
 
+  /** Starts the local IPC access server and registers Host methods (Inc 4). */
+  async startAccessServer(
+    options: { socketPath?: string; authToken?: string } = {},
+  ): Promise<{ socketPath: string; authToken: string }> {
+    if (this.accessServer) throw new Error('Access server is already running')
+    const socketPath = options.socketPath ?? path.join(this.dataDir, 'host.sock')
+    const authToken = options.authToken ?? crypto.randomBytes(24).toString('hex')
+    const server = new AccessServer({
+      socketPath,
+      authToken,
+      serverInfo: { name: 'inkbridge-host', version: '0.0.0' },
+      events: this.store,
+      hasSession: async (sessionId) => (await this.store.getSession(sessionId)) !== null,
+    })
+    this.registerAccessMethods(server)
+    await server.listen()
+    this.accessServer = server
+    this.accessHolder.server = server
+    this.accessInfo = { socketPath, authToken }
+    return { socketPath, authToken }
+  }
+
+  get access(): { socketPath: string; authToken: string } | null {
+    return this.accessInfo
+  }
+
+  private registerAccessMethods(server: AccessServer): void {
+    const asObject = (params: unknown): Record<string, unknown> => {
+      if (!params || typeof params !== 'object' || Array.isArray(params)) {
+        throw new AccessMethodError('invalid_params', 'params must be an object')
+      }
+      return params as Record<string, unknown>
+    }
+    const requireString = (obj: Record<string, unknown>, key: string): string => {
+      const value = obj[key]
+      if (typeof value !== 'string' || value.length === 0) {
+        throw new AccessMethodError('invalid_params', `Missing or invalid "${key}"`)
+      }
+      return value
+    }
+    const optionalString = (obj: Record<string, unknown>, key: string): string | undefined => {
+      const value = obj[key]
+      if (value === undefined) return undefined
+      if (typeof value !== 'string') {
+        throw new AccessMethodError('invalid_params', `Invalid "${key}"`)
+      }
+      return value
+    }
+    const optionalNumber = (obj: Record<string, unknown>, key: string): number | undefined => {
+      const value = obj[key]
+      if (value === undefined) return undefined
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+        throw new AccessMethodError('invalid_params', `Invalid "${key}"`)
+      }
+      return value
+    }
+
+    server
+      .registerMethod('host.info', async () => ({
+        name: 'inkbridge-host',
+        version: '0.0.0',
+        protocolVersion: PROTOCOL_VERSION,
+        workspaceRoot: this.workspaceRoot,
+      }))
+      .registerMethod('session.list', async () => this.store.listSessions())
+      .registerMethod('session.get', async (params) => {
+        const sessionId = requireString(asObject(params), 'sessionId')
+        return {
+          session: await this.engine.getSession(sessionId),
+          projection: await this.engine.getProjection(sessionId),
+          changeSet: await this.getChangeSetSummary(sessionId),
+        }
+      })
+      .registerMethod('session.events', async (params) => {
+        const obj = asObject(params)
+        const sessionId = requireString(obj, 'sessionId')
+        const afterSeq = optionalNumber(obj, 'afterSeq') ?? 0
+        const limit = optionalNumber(obj, 'limit') ?? 1000
+        return this.store.readAfter(sessionId, afterSeq, limit)
+      })
+      .registerMethod('session.start', async (params) => {
+        const obj = params === undefined ? {} : asObject(params)
+        const title = optionalString(obj, 'title')
+        const cwd = optionalString(obj, 'cwd')
+        const started = await this.startSession({
+          ...(title !== undefined ? { title } : {}),
+          ...(cwd !== undefined ? { cwd } : {}),
+        })
+        return {
+          session: started.record,
+          capabilities: started.capabilities,
+          acpSessionId: started.acpSessionId,
+        }
+      })
+      .registerMethod('session.prompt', async (params) => {
+        const obj = asObject(params)
+        return this.prompt(requireString(obj, 'sessionId'), requireString(obj, 'text'))
+      })
+      .registerMethod('session.cancel', async (params) => {
+        await this.cancel(requireString(asObject(params), 'sessionId'))
+        return {}
+      })
+      .registerMethod('session.end', async (params) => {
+        const obj = asObject(params)
+        const sessionId = requireString(obj, 'sessionId')
+        const reason = optionalString(obj, 'reason')
+        await this.endSession(sessionId, reason)
+        return {}
+      })
+      .registerMethod('permission.list', async (params) => {
+        const obj = params === undefined ? {} : asObject(params)
+        return this.listPendingPermissions(optionalString(obj, 'sessionId'))
+      })
+      .registerMethod('permission.resolve', async (params) => {
+        const obj = asObject(params)
+        const requestId = requireString(obj, 'requestId')
+        const decision = obj.decision
+        if (
+          decision !== 'allow_once' &&
+          decision !== 'allow_session' &&
+          decision !== 'reject_once' &&
+          decision !== 'reject_always' &&
+          decision !== 'cancelled'
+        ) {
+          throw new AccessMethodError('invalid_params', 'Invalid permission decision')
+        }
+        const decidedByRaw = obj.decidedBy
+        let decidedBy: Actor = { kind: 'user', id: 'user' }
+        if (decidedByRaw !== undefined) {
+          const actor = asObject(decidedByRaw)
+          const kind = actor.kind
+          const id = actor.id
+          if (
+            typeof kind !== 'string' ||
+            typeof id !== 'string' ||
+            !['user', 'agent', 'host', 'workflow', 'plugin', 'terminal'].includes(kind)
+          ) {
+            throw new AccessMethodError('invalid_params', 'Invalid decidedBy actor')
+          }
+          decidedBy = { kind: kind as Actor['kind'], id }
+        }
+        return this.decidePermission(requestId, decision, decidedBy)
+      })
+      .registerMethod('changeSet.summary', async (params) => {
+        return this.getChangeSetSummary(requireString(asObject(params), 'sessionId'))
+      })
+      .registerMethod('changeSet.diff', async (params) => {
+        const obj = asObject(params)
+        const patch = await this.getChangeSetDiff(
+          requireString(obj, 'sessionId'),
+          requireString(obj, 'path'),
+        )
+        return { patch }
+      })
+      .registerMethod('changeSet.accept', async (params) => {
+        const obj = asObject(params)
+        return this.acceptChangeSetFile(requireString(obj, 'sessionId'), requireString(obj, 'path'))
+      })
+      .registerMethod('changeSet.discard', async (params) => {
+        const obj = asObject(params)
+        return this.discardChangeSetFile(
+          requireString(obj, 'sessionId'),
+          requireString(obj, 'path'),
+        )
+      })
+      .registerMethod('git.status', async () => this.git.status())
+      .registerMethod('git.diff', async (params) => {
+        const obj = params === undefined ? {} : asObject(params)
+        const staged = obj.staged === true
+        const pathValue = optionalString(obj, 'path')
+        return {
+          patch: await this.git.diff({
+            staged,
+            ...(pathValue !== undefined ? { path: pathValue } : {}),
+          }),
+        }
+      })
+      .registerMethod('git.stage', async (params) => {
+        const obj = params === undefined ? {} : asObject(params)
+        const paths = obj.paths
+        if (
+          paths !== undefined &&
+          (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string'))
+        ) {
+          throw new AccessMethodError('invalid_params', 'paths must be an array of strings')
+        }
+        await this.git.stage(paths as string[] | undefined)
+        return {}
+      })
+      .registerMethod('git.commit', async (params) => {
+        const obj = asObject(params)
+        const message = requireString(obj, 'message')
+        const sessionId = optionalString(obj, 'sessionId')
+        return this.git.commit(message, {
+          ...(sessionId !== undefined ? { sessionId } : {}),
+        })
+      })
+      .registerMethod('workspace.files.list', async (params) => {
+        const obj = params === undefined ? {} : asObject(params)
+        return this.files.list(optionalString(obj, 'dir') ?? '.')
+      })
+      .registerMethod('workspace.files.read', async (params) => {
+        const obj = asObject(params)
+        return { content: await this.files.readText(requireString(obj, 'path')) }
+      })
+  }
+
   /** Waits until a pending permission appears for the session (or rejects on timeout). */
   async waitForPendingPermission(
     sessionId: string,
@@ -310,6 +531,13 @@ export class HeadlessHost {
   }
 
   async close(): Promise<void> {
+    if (this.accessServer) {
+      const server = this.accessServer
+      this.accessServer = null
+      delete this.accessHolder.server
+      this.accessInfo = null
+      await server.close()
+    }
     await this.runner.close()
     await this.terminals.disposeAll()
     await this.store.close()

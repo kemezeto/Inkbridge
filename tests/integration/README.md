@@ -6,3 +6,4 @@
 
 - `storage-recovery.test.ts`（+ `helpers/store-writer-child.mjs`）：对 `SqliteHostStore` 执行 40 轮写入中随机 `SIGKILL`，验证 `integrity_check`、`seq` 连续、已确认事件不丢、投影重建一致；并在打开前快照 db+WAL 截断尾部验证恢复。运行前需 `pnpm build`（`pnpm test:integration` 已包含）。
 - `workspace.services.test.ts`：Agent 文件写入进入变更集并发出事件、接受/丢弃与哈希一致还原、Agent 命令经审批执行/拒绝、CommandRunner 记录与中断、TerminalService 双标签与 Ctrl+C 中断。
+- `access.test.ts`：本地套接字权限与握手令牌、请求分发与幂等键、多客户端订阅一致性与取消订阅、断线期间 10,000 事件重连补齐（客户端 SDK 自动重连）、无 TCP 监听检查。

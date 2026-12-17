@@ -8,6 +8,8 @@ export interface SessionEngineOptions {
   store: SessionStore
   clock?: () => number
   idGenerator?: () => string
+  /** Called after events are durably appended (used by the access layer for live subscriptions). */
+  onEvents?: (sessionId: string, events: EventEnvelope[]) => void
 }
 
 export class SessionNotFoundError extends Error {
@@ -25,11 +27,22 @@ export class SessionEngine {
   private readonly store: SessionStore
   private readonly clock: () => number
   private readonly idGenerator: () => string
+  private readonly onEvents: SessionEngineOptions['onEvents']
 
   constructor(options: SessionEngineOptions) {
     this.store = options.store
     this.clock = options.clock ?? Date.now
     this.idGenerator = options.idGenerator ?? (() => `sess-${Math.random().toString(36).slice(2)}`)
+    this.onEvents = options.onEvents
+  }
+
+  private emitAppended(sessionId: string, events: EventEnvelope[]): void {
+    if (!this.onEvents || events.length === 0) return
+    try {
+      this.onEvents(sessionId, events)
+    } catch {
+      // listener failures must never break event persistence
+    }
   }
 
   async createSession(input: {
@@ -61,6 +74,7 @@ export class SessionEngine {
         ts: now,
       },
     ])
+    this.emitAppended(record.id, events)
     const last = events[events.length - 1]
     return {
       ...record,
@@ -107,6 +121,7 @@ export class SessionEngine {
     })
     const last = events[events.length - 1]
     await this.store.updateSessionState(sessionId, to, last ? last.seq : session.lastSeq, now)
+    this.emitAppended(sessionId, events)
     return events
   }
 
@@ -117,10 +132,12 @@ export class SessionEngine {
   ): Promise<EventEnvelope[]> {
     const session = await this.store.getSession(sessionId)
     if (!session) throw new SessionNotFoundError(sessionId)
-    return this.store.append(
+    const events = await this.store.append(
       sessionId,
       drafts.map((draft) => ({ ...draft, actor: draft.actor ?? actor })),
     )
+    this.emitAppended(sessionId, events)
+    return events
   }
 
   async getProjection(sessionId: string): Promise<SessionProjection> {

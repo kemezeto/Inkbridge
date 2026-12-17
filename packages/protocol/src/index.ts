@@ -55,12 +55,15 @@ export interface AccessError {
 }
 
 export interface AccessSuccess<TResult = unknown> {
+  /** Optional discriminant (omitted on the wire by the server for compactness). */
+  kind?: 'response'
   id: string
   ok: true
   result: TResult
 }
 
 export interface AccessFailure {
+  kind?: 'response'
   id: string
   ok: false
   error: AccessError
@@ -73,15 +76,63 @@ export interface SubscriptionCursor {
   lastSeq: number
 }
 
+export interface AccessClientInfo {
+  name: string
+  version: string
+}
+
+/** First frame sent by a client on a local IPC connection before any request. */
+export interface AccessHello {
+  kind: 'hello'
+  protocolVersion: number
+  /** Local launch token (when the host requires one). */
+  token?: string
+  clientInfo?: AccessClientInfo
+}
+
+/** Server response to a valid hello; invalid handshakes receive protocol_error and are closed. */
+export interface AccessWelcome {
+  kind: 'welcome'
+  protocolVersion: number
+  serverInfo?: AccessClientInfo
+}
+
+export interface AccessSubscribeMessage {
+  kind: 'subscribe'
+  subscriptionId: string
+  sessionId: string
+  /** Replay events with seq > fromSeq; omit to receive only future events. */
+  fromSeq?: number
+}
+
 export type AccessClientMessage =
+  | AccessHello
   | AccessRequest
-  | { kind: 'subscribe'; subscriptionId: string; sessionId: string; fromSeq?: number }
+  | AccessSubscribeMessage
   | { kind: 'unsubscribe'; subscriptionId: string }
   | { kind: 'ping'; id: string }
 
 export type AccessServerMessage =
+  | AccessWelcome
   | AccessResponse
   | { kind: 'event'; subscriptionId: string; event: EventEnvelope }
   | { kind: 'subscribed'; subscriptionId: string; sessionId: string; lastSeq: number }
   | { kind: 'pong'; id: string }
   | { kind: 'protocol_error'; error: AccessError }
+
+/**
+ * Transport abstraction used by client-sdk for one full-duplex message stream (NDJSON frames).
+ * Node local sockets are implemented in packages/access; browser transports can implement the
+ * same interface without Node builtins.
+ */
+export interface AccessTransportConnection {
+  send(data: string): void
+  close(): void
+  onData(listener: (chunk: string) => void): void
+  onClose(listener: () => void): void
+  onError(listener: (error: Error) => void): void
+}
+
+export interface AccessTransport {
+  connect(): Promise<AccessTransportConnection>
+}

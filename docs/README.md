@@ -26,6 +26,7 @@
 - [M1 Inc 1 报告](m1-notes/inc1-report.md) —— 事件日志、会话引擎、权限策略、对象存储与密钥库的交付记录与基准结果。
 - [M1 Inc 2 报告](m1-notes/inc2-report.md) —— ACP v1 客户端、权限代理与审计、测试代理、契约测试 C-1~C-10 与无界面 CLI 交付记录。
 - [M1 Inc 3 报告](m1-notes/inc3-report.md) —— 工作区文件服务、变更集与基线还原、Git、PTY 终端、Shell 集成解析与命令运行记录交付记录。
+- [M1 Inc 4 报告](m1-notes/inc4-report.md) —— 本地 IPC 访问服务、握手与令牌、请求/幂等、事件订阅与游标补发、客户端 SDK 自动重连与增量缓存交付记录。
 - [术语表](glossary.md)
 - [架构决策记录（ADR）](adr/) —— 已作出的决定及其背景。
 
