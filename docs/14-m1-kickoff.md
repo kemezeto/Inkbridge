@@ -239,6 +239,8 @@ testkit      → 仅被测试与基准引用（不进入产品运行时依赖）
 
 ### Inc 6 · Electron 桌面端（约 M–L）
 
+> **状态：部分完成（2026-12-17）** —— 见 [M1 Inc 6 报告](m1-notes/inc6-report.md)（已交付 Host 守护进程 `serve` 模式、Electron 主进程/preload 安全基线、HostSupervisor 生命周期与自动重启、单元与守护进程集成测试；**未完成**：Electron 二进制仍不可下载导致桌面运行时/E2E/打包验证未执行，打包配置为草案，safeStorage 未接入）。
+
 - **任务**：`apps/desktop` 主进程/预加载、安全基线（4.5 节）、内嵌 Host 子进程启动与健康检查/退出处理/重启策略、本地 IPC 连接、窗口与最小菜单、原生安全存储适配（`safeStorage`）、打包（electron-builder 或等价方案，三平台配置草案）；Electron E2E 驱动基础设施（获取 Host PID、重载窗口、测试探针开关）。
 - **退出检查**：桌面端通过 E2E-1~E2E-4、E2E-6（含 kill -9 Host、Agent 崩溃、界面重载）；Electron 安全基线自动化检查通过；打包产物可启动并连接内嵌 Host。
 

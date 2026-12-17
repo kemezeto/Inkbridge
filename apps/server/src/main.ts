@@ -14,6 +14,7 @@ import { CORE_PACKAGE } from '@inkbridge/core'
 import { PROTOCOL_VERSION } from '@inkbridge/protocol'
 import { STORAGE_PACKAGE } from '@inkbridge/storage'
 import { WORKSPACE_PACKAGE } from '@inkbridge/workspace'
+import { defaultSocketPath, HostDaemon } from './daemon.js'
 import { HeadlessHost } from './host.js'
 
 function printVersion(): void {
@@ -50,6 +51,9 @@ Usage:
   inkbridge-server --version | --info | --help
   inkbridge-server run-prompt --cwd <dir> --agent-command <cmd> [--agent-arg <arg>]...
       --prompt <text> [--data-dir <dir>] [--allow-asks] [--agent-env KEY=VALUE]...
+  inkbridge-server serve --data-dir <dir> --workspace-root <dir> --agent-command <cmd>
+      [--agent-arg <arg>]... [--agent-env KEY=VALUE]... [--socket-path <path>]
+      [--auth-token <token>] [--web-static <dir>] [--web-port <port>] [--host <addr>]
 
 Options for run-prompt:
   --cwd <dir>               Workspace root / agent working directory (default: current directory)
@@ -77,6 +81,12 @@ function parseFlags(argv: string[]): ParsedArgs {
     '--agent-env',
     '--prompt',
     '--data-dir',
+    '--workspace-root',
+    '--socket-path',
+    '--auth-token',
+    '--web-static',
+    '--web-port',
+    '--host',
   ])
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -154,6 +164,71 @@ async function runPrompt(argv: string[]): Promise<number> {
   }
 }
 
+async function runServe(argv: string[]): Promise<number> {
+  const { flags } = parseFlags(argv)
+  const dataDir = path.resolve(
+    flags.get('--data-dir')?.[0] ?? path.join(os.homedir(), '.inkbridge'),
+  )
+  const workspaceRoot = path.resolve(
+    flags.get('--workspace-root')?.[0] ?? flags.get('--cwd')?.[0] ?? process.cwd(),
+  )
+  const agentCommand = flags.get('--agent-command')?.[0]
+  if (!agentCommand) {
+    console.error('serve requires --agent-command (see --help)')
+    return 1
+  }
+  const agentArgs = flags.get('--agent-arg') ?? []
+  const env: Record<string, string> = {}
+  for (const entry of flags.get('--agent-env') ?? []) {
+    const eq = entry.indexOf('=')
+    if (eq <= 0) throw new Error(`Invalid --agent-env "${entry}", expected KEY=VALUE`)
+    env[entry.slice(0, eq)] = entry.slice(eq + 1)
+  }
+  const socketPath = flags.get('--socket-path')?.[0] ?? defaultSocketPath(dataDir)
+  const authToken = flags.get('--auth-token')?.[0]
+  const webStatic = flags.get('--web-static')?.[0]
+  const webPortRaw = flags.get('--web-port')?.[0]
+  const webPort = webPortRaw !== undefined ? Number(webPortRaw) : undefined
+  if (webPort !== undefined && (!Number.isInteger(webPort) || webPort < 0 || webPort > 65535)) {
+    console.error('Invalid --web-port')
+    return 1
+  }
+  const host = flags.get('--host')?.[0]
+
+  const daemon = await HostDaemon.start({
+    dataDir,
+    workspaceRoot,
+    socketPath,
+    ...(authToken !== undefined ? { authToken } : {}),
+    agent: { command: agentCommand, args: agentArgs, env },
+    ...(webStatic !== undefined ? { webStaticDir: path.resolve(webStatic) } : {}),
+    ...(webPort !== undefined ? { webPort } : {}),
+    ...(host !== undefined ? { webHost: host } : {}),
+  })
+
+  const ready = { ready: true as const, ...daemon.info }
+  await new Promise<void>((resolve) => {
+    let stopping = false
+    const shutdown = (): void => {
+      if (stopping) return
+      stopping = true
+      void daemon
+        .close()
+        .catch(() => {})
+        .finally(() => resolve())
+    }
+    process.once('SIGTERM', shutdown)
+    process.once('SIGINT', shutdown)
+    if (process.env.INKBRIDGE_EXIT_WITH_STDIN === '1') {
+      process.stdin.resume()
+      process.stdin.once('end', shutdown)
+      process.stdin.once('close', shutdown)
+    }
+    process.stdout.write(`${JSON.stringify(ready)}\n`)
+  })
+  return 0
+}
+
 async function main(): Promise<number> {
   const args = process.argv.slice(2)
   if (args.includes('--version')) {
@@ -170,6 +245,9 @@ async function main(): Promise<number> {
   }
   if (args[0] === 'run-prompt') {
     return runPrompt(args.slice(1))
+  }
+  if (args[0] === 'serve') {
+    return runServe(args.slice(1))
   }
   console.error(`Unknown command: ${args[0] ?? ''} (see --help)`)
   return 1
