@@ -110,3 +110,10 @@
 - **测试**：`terminal-service.test.ts` 校验输出游标/回放/截断；`tests/integration/terminal-access.test.ts` 覆盖终端创建、流式输出、写入输入、resize、退订、关闭与不存在终端拒绝；`TerminalPanel.test.tsx`（jsdom + mock xterm）覆盖新建/订阅/关闭流程。
 - **结果**：`pnpm verify` exit 0；单元 22 文件/76 测试、集成 6 文件/14 测试、契约 19 测试通过；Web 构建产物 JS 477.12 KB（**gzip 138.29 KB**，仍低于 250 KB gzip 预算）、CSS 15.43 KB（gzip 3.51 KB）。
 - **仍未完成**（Inc 5 其余缺口不变）：真实浏览器 E2E 与体验探针、CodeMirror 6 文件/diff 查看、列表虚拟化、Radix/Tailwind/Lucide 接入、正式设计走查与可用性测试。
+
+## 7. 后续补记：CodeMirror 6 只读查看器（2026-12-17）
+
+- 按 [ADR-0007](../adr/0007-ui-stack.md) 选型接入 **CodeMirror 6**（`@codemirror/state`、`@codemirror/view`，MIT）：新增 `CodeView` 只读组件（行号、自动换行、设计令牌主题、按行装饰类支持统一 diff 高亮；不暴露编辑面），替换 `DiffView` 的 `<pre>` 与 `FilePanel` 的文件内容 `<pre>`。
+- `ChangeSetPanel`/`FilePanel` 现有 jsdom 测试继续通过（CodeMirror 在 jsdom 下渲染文本与装饰）；`pnpm verify` exit 0（单元 22 文件/76 测试、集成 8 文件/16 测试、契约 19 测试；许可证 180 包）。
+- Web 构建：JS 812.28 KB（**gzip 235.93 KB**，仍低于 250 KB gzip 预算，但已接近上限；后续应将 CodeMirror 按需懒加载以释放初始壳预算）、CSS 15.64 KB（gzip 3.54 KB）。
+- **仍未完成**：长列表虚拟化（TanStack Virtual）、Radix Primitives/Tailwind/Lucide 接入、真实浏览器 E2E 执行与体验探针、正式设计走查与可用性测试。

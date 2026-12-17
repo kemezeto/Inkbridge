@@ -75,3 +75,9 @@
 - [Inc 0](inc0-report.md) ~ [Inc 6](inc6-report.md) 报告与 [Inc 5 补记](inc5-report.md#6-后续补记终端面板接入2026-12-17)
 - [13 · M0 可行性原型报告](../13-m0-prototype-report.md)
 
+
+### 7.1 追加：CodeMirror 6 接入（2026-12-17）
+
+- 已按 ADR-0007 接入 CodeMirror 6 只读查看器（文件内容与统一 diff 行着色），替换原 `<pre>` 展示；见 [Inc 5 报告第 7 节](inc5-report.md)。
+- Web 构建 gzip 235.93 KB（仍低于 250 KB 预算，接近上限，后续应懒加载 CodeMirror）。
+- 阻塞项 4 中的 CodeMirror 6 已消除；剩余虚拟化、Radix/Tailwind/Lucide、safeStorage、打包等不变。

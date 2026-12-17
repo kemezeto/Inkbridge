@@ -12,6 +12,8 @@ export const UI_SKELETON_INFO = {
 } as const
 
 export { ChangeSetPanel, DiffView } from './ChangeSetPanel.js'
+export type { CodeViewProps } from './CodeView.js'
+export { CodeView } from './CodeView.js'
 export { Banner, EmptyState, LoadingBlock, SessionStateBadge, StatusBadge } from './components.js'
 export { FilePanel } from './FilePanel.js'
 export { GitPanel } from './GitPanel.js'

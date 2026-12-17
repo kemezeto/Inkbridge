@@ -5,6 +5,8 @@
   "type": "module",
   "description": "Shared design tokens, components and core views. Depends only on client-sdk and protocol; no Node builtins.",
   "dependencies": {
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@inkbridge/client-sdk": "workspace:*",
     "@inkbridge/protocol": "workspace:*",
     "@xterm/addon-fit": "^0.11.0",

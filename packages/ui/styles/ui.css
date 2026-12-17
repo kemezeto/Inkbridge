@@ -610,3 +610,18 @@ input:focus-visible {
   border-radius: var(--ib-radius-md);
   overflow: hidden;
 }
+
+.ib-code-view {
+  border: 1px solid var(--ib-border);
+  border-radius: var(--ib-radius-md);
+  overflow: hidden;
+  background: var(--ib-code-bg);
+}
+
+.ib-code-view .cm-editor {
+  max-height: 360px;
+}
+
+.ib-code-view .cm-scroller {
+  overflow: auto;
+}

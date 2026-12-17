@@ -1,3 +1,4 @@
+import { CodeView } from './CodeView'
 import { EmptyState } from './components'
 import type { FileEntryView } from './types'
 
@@ -77,7 +78,7 @@ export function FilePanel({
             <span className="ib-card-title ib-file-path">{selectedPath}</span>
             <span className="ib-meta">只读查看</span>
           </div>
-          <pre className="ib-pre">{content ?? ''}</pre>
+          <CodeView value={content ?? ''} ariaLabel={`文件内容 ${selectedPath}`} />
         </section>
       ) : (
         <div className="ib-meta">选择文件查看内容</div>

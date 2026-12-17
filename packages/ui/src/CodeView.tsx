@@ -1,0 +1,83 @@
+import { EditorState, type Extension, type Range } from '@codemirror/state'
+import { Decoration, EditorView, lineNumbers } from '@codemirror/view'
+import { useEffect, useRef } from 'react'
+
+const ibCodeTheme = EditorView.theme({
+  '&': {
+    color: 'var(--ib-text)',
+    backgroundColor: 'var(--ib-code-bg)',
+    fontSize: 'var(--ib-text-xs)',
+    maxHeight: '360px',
+  },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': {
+    fontFamily: 'var(--ib-font-mono)',
+    overflow: 'auto',
+  },
+  '.cm-gutters': {
+    backgroundColor: 'var(--ib-code-bg)',
+    color: 'var(--ib-text-muted)',
+    border: 'none',
+  },
+  '.cm-content': { caretColor: 'transparent' },
+  '.cm-line': { padding: '0 6px' },
+  '.cm-diff-add': { backgroundColor: 'var(--ib-diff-add-bg)', color: 'var(--ib-diff-add-text)' },
+  '.cm-diff-del': { backgroundColor: 'var(--ib-diff-del-bg)', color: 'var(--ib-diff-del-text)' },
+  '.cm-diff-hunk': { backgroundColor: 'var(--ib-diff-hunk-bg)', color: 'var(--ib-info)' },
+  '.cm-diff-meta': { color: 'var(--ib-text-muted)' },
+})
+
+export interface CodeViewProps {
+  value: string
+  ariaLabel?: string
+  /** Optional decoration class per line (e.g. add/del/hunk for diff views). */
+  lineClasses?: ReadonlyArray<string | undefined>
+  className?: string
+}
+
+/**
+ * Read-only CodeMirror 6 code/diff viewer (ADR-0007). Uses design-token theming and
+ * line decorations for unified diff rendering; no editing surface is exposed.
+ */
+export function CodeView({ value, ariaLabel, lineClasses, className }: CodeViewProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const parent = hostRef.current
+    if (!parent) return
+    const lines = value.split('\n')
+    const decorations: Range<Decoration>[] = []
+    if (lineClasses && lineClasses.length > 0) {
+      let offset = 0
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index] ?? ''
+        const classNameForLine = lineClasses[index]
+        if (classNameForLine) {
+          decorations.push(Decoration.line({ class: classNameForLine }).range(offset))
+        }
+        offset += line.length + 1
+      }
+    }
+    const extensions: Extension[] = [
+      lineNumbers(),
+      EditorView.lineWrapping,
+      EditorState.readOnly.of(true),
+      EditorView.editable.of(false),
+      ibCodeTheme,
+      EditorView.contentAttributes.of({
+        'aria-label': ariaLabel ?? '代码内容',
+        tabindex: '0',
+      }),
+      ...(decorations.length > 0 ? [EditorView.decorations.of(Decoration.set(decorations))] : []),
+    ]
+    const view = new EditorView({
+      state: EditorState.create({ doc: value, extensions }),
+      parent,
+    })
+    return () => {
+      view.destroy()
+    }
+  }, [value, ariaLabel, lineClasses])
+
+  return <div ref={hostRef} className={`ib-code-view${className ? ` ${className}` : ''}`} />
+}
