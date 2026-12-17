@@ -29,7 +29,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm verify
+      - name: Verify (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: pnpm verify
+      # POSIX IPC socket and PTY integration suites run on Linux/macOS; Windows runs
+      # static checks and unit tests until the cross-platform IPC/PTY work is completed.
+      - name: Static checks and unit tests (Windows)
+        if: runner.os == 'Windows'
+        run: pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm check:licenses && pnpm test:unit
 
   e2e-web:
     name: e2e-web

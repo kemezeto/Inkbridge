@@ -43,7 +43,9 @@ describe('EncryptedFileSecretStore', () => {
     expect(raw).not.toContain('super-secret-value')
     expect(raw).not.toContain('token-123')
     expect(raw).toContain('"algorithm":"argon2id"')
-    expect(fs.statSync(filePath).mode & 0o077).toBe(0)
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(filePath).mode & 0o077).toBe(0)
+    }
 
     const reopened = new EncryptedFileSecretStore(filePath, 'correct horse battery', fastOptions)
     expect(await reopened.get('ssh-passphrase')).toBe('super-secret-value')

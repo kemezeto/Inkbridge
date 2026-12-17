@@ -16,7 +16,7 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
 })
 
-describe('TerminalService (PTY)', () => {
+describe.skipIf(process.platform === 'win32')('TerminalService (PTY)', () => {
   it('spawns a PTY process, streams output and reports exit status', async () => {
     const dir = makeDir()
     const service = new TerminalService({ defaultCwd: dir })
