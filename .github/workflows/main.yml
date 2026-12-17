@@ -120,6 +120,14 @@ jobs:
           xvfb-run -a env
           INKBRIDGE_PACKAGED_EXECUTABLE="$PWD/apps/desktop/release/squashfs-root/inkbridge"
           pnpm exec playwright test --project=electron tests/e2e/m1/packaged.electron.spec.ts
+      - name: Upload Linux installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: inkbridge-linux-installers
+          path: |
+            apps/desktop/release/Inkbridge-*.AppImage
+            apps/desktop/release/Inkbridge-*.deb
+          if-no-files-found: error
 
   # TODO(Inc 5/6): add full Web E2E, Electron E2E matrix, coverage summary and build/packaging smoke.
   # TODO(Inc 1): enforce benchmark regression gate (baseline stored from M1 reference machine).
