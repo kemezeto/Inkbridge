@@ -191,6 +191,7 @@ if (!gotLock) {
       createWindow(info.web.url)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
+      console.error('[inkbridge] startup failed:', message)
       dialog.showErrorBox('Inkbridge 启动失败', message)
       app.quit()
     }

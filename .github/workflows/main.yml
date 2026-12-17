@@ -90,6 +90,12 @@ jobs:
       - run: node scripts/build-desktop-bundle.mjs
       - name: Build Linux unpacked desktop app
         run: pnpm --filter @inkbridge/desktop exec electron-builder --linux dir --publish never
+      - name: Inspect packaged resources and bundled Host
+        run: |
+          ls -la apps/desktop/release/linux-unpacked/resources
+          ls -la apps/desktop/release/linux-unpacked/resources/server
+          ELECTRON_RUN_AS_NODE=1 apps/desktop/release/linux-unpacked/inkbridge \
+            apps/desktop/release/linux-unpacked/resources/server/main.mjs --info
       - name: Packaged desktop smoke (xvfb + Electron)
         run: >-
           xvfb-run -a env

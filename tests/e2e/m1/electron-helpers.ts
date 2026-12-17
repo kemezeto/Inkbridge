@@ -101,6 +101,16 @@ export async function launchTestElectron(): Promise<TestElectronApp> {
   }
 }
 
+function forwardProcessLogs(app: ElectronApplication): void {
+  const child = app.process()
+  child.stdout?.on('data', (chunk: Buffer | string) => {
+    process.stdout.write(`[electron stdout] ${String(chunk)}`)
+  })
+  child.stderr?.on('data', (chunk: Buffer | string) => {
+    process.stderr.write(`[electron stderr] ${String(chunk)}`)
+  })
+}
+
 /**
  * Launches a packaged desktop executable (e.g. electron-builder linux-unpacked/inkbridge) with
  * no source-path overrides, exercising the bundled server/testkit resources.
@@ -120,6 +130,7 @@ export async function launchPackagedElectron(executablePath: string): Promise<Te
     } as NodeJS.ProcessEnv,
     timeout: 60_000,
   })
+  forwardProcessLogs(app)
   const page = await awaitWindow(app)
   return {
     app,
