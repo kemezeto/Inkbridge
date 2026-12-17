@@ -36,6 +36,9 @@ test.describe('Packaged desktop smoke (Linux unpacked)', () => {
     await composer.fill('packaged hello')
     await composer.press('Enter')
     await expect(page.getByText('Echo: packaged hello')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.ib-session-header').getByText('空闲')).toBeVisible({
+      timeout: 20_000,
+    })
 
     await composer.fill('[permission:write]')
     await composer.press('Enter')

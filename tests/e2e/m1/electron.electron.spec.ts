@@ -55,6 +55,9 @@ test.describe('M1 Electron E2E', () => {
     await createSession(page)
     await sendPrompt(page, 'electron hello')
     await expect(page.getByText('Echo: electron hello')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.ib-session-header').getByText('空闲')).toBeVisible({
+      timeout: 20_000,
+    })
     await sendPrompt(page, '[permission:write]')
     const card = page.getByRole('region', { name: '权限请求' })
     await expect(card).toBeVisible({ timeout: 20_000 })
