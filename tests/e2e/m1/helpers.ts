@@ -31,9 +31,10 @@ interface ReadyInfo {
 export async function startTestHost(options: { withGit?: boolean } = {}): Promise<TestHost> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'inkbridge-e2e-'))
   const dataDir = path.join(root, 'data')
-  const workspaceRoot = path.join(root, 'workspace')
-  fs.mkdirSync(path.join(workspaceRoot, 'src'), { recursive: true })
-  fs.writeFileSync(path.join(workspaceRoot, 'src', 'existing.txt'), 'hello-existing\n')
+  const rawWorkspaceRoot = path.join(root, 'workspace')
+  fs.mkdirSync(path.join(rawWorkspaceRoot, 'src'), { recursive: true })
+  fs.writeFileSync(path.join(rawWorkspaceRoot, 'src', 'existing.txt'), 'hello-existing\n')
+  const workspaceRoot = fs.realpathSync(rawWorkspaceRoot)
   if (options.withGit !== false) {
     const git = (args: string[]) =>
       execFileSync('git', args, { cwd: workspaceRoot, stdio: 'ignore' })

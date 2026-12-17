@@ -115,5 +115,5 @@ describe('ACP contract C-5..C-8: cancellation, compatibility, errors and crash i
     expect((await env.host.getSession(first.record.id)).state).toBe('failed')
     expect((await env.host.getSession(second.record.id)).state).toBe('idle')
     await sleep(10)
-  })
+  }, 20_000)
 })

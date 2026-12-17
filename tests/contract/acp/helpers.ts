@@ -27,10 +27,14 @@ export interface ContractHostOptions {
 
 export async function createContractHost(options: ContractHostOptions = {}): Promise<ContractEnv> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkbridge-contract-'))
-  const workspaceRoot = path.join(dir, 'workspace')
-  const dataDir = path.join(dir, 'data')
-  fs.mkdirSync(path.join(workspaceRoot, 'src'), { recursive: true })
-  fs.writeFileSync(path.join(workspaceRoot, 'src', 'existing.txt'), 'hello-existing\n')
+  const rawWorkspaceRoot = path.join(dir, 'workspace')
+  const rawDataDir = path.join(dir, 'data')
+  fs.mkdirSync(path.join(rawWorkspaceRoot, 'src'), { recursive: true })
+  fs.mkdirSync(rawDataDir, { recursive: true })
+  fs.writeFileSync(path.join(rawWorkspaceRoot, 'src', 'existing.txt'), 'hello-existing\n')
+  // Use canonical paths so assertions match on macOS where /var -> /private/var.
+  const workspaceRoot = fs.realpathSync(rawWorkspaceRoot)
+  const dataDir = fs.realpathSync(rawDataDir)
 
   const host = await Host.open({
     dataDir,

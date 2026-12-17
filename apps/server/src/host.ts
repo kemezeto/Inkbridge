@@ -116,6 +116,10 @@ export class HeadlessHost {
   static async open(options: HeadlessHostOptions): Promise<HeadlessHost> {
     fs.mkdirSync(options.dataDir, { recursive: true, mode: 0o700 })
     fs.mkdirSync(options.workspaceRoot, { recursive: true })
+    // Canonicalize directories (macOS /tmp, /var are symlinks to /private/...) so permission
+    // policy evaluation, change sets and bridge paths all compare real paths consistently.
+    options.dataDir = fs.realpathSync(options.dataDir)
+    options.workspaceRoot = fs.realpathSync(options.workspaceRoot)
     const dbPath = path.join(options.dataDir, 'inkbridge.db')
     const store = new SqliteHostStore(openSqlite(dbPath))
     const accessHolder: { server?: AccessServer } = {}

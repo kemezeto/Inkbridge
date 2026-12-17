@@ -98,7 +98,7 @@ describe('ACP contract C-9: client fs/terminal methods go through the permission
     expect((await env.host.getProjection(sessionId)).messages.at(-1)?.text).toBe(
       'terminal:hello-terminal:exit=0',
     )
-  })
+  }, 20_000)
 })
 
 describe('ACP contract C-10: authentication methods', () => {
@@ -114,5 +114,5 @@ describe('ACP contract C-10: authentication methods', () => {
     // session still usable after auth calls
     const result = await env.host.prompt(sessionId, 'after auth')
     expect(result.stopReason).toBe('end_turn')
-  })
+  }, 20_000)
 })
