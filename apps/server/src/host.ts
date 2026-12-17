@@ -135,7 +135,25 @@ export class HeadlessHost {
       path.join(os.homedir(), '.ssh'),
       path.join(os.homedir(), '.gnupg'),
     ]
-    const sensitivePaths = options.sensitivePaths ?? defaultSensitive
+    const canonicalizeMaybeMissing = (targetPath: string): string => {
+      let current = path.resolve(targetPath)
+      const tail: string[] = []
+      while (!fs.existsSync(current)) {
+        const parent = path.dirname(current)
+        if (parent === current) break
+        tail.unshift(path.basename(current))
+        current = parent
+      }
+      let base = current
+      try {
+        base = fs.realpathSync(current)
+      } catch {
+        // keep lexical base when realpath fails
+      }
+      return path.join(base, ...tail)
+    }
+    const rawSensitivePaths = options.sensitivePaths ?? defaultSensitive
+    const sensitivePaths = rawSensitivePaths.map(canonicalizeMaybeMissing)
     const policy: PermissionPolicy = {
       workspaceRoot: options.workspaceRoot,
       sensitivePaths,

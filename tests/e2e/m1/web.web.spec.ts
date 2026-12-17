@@ -90,7 +90,10 @@ test.describe('M1 Web E2E (Chromium)', () => {
     const fileButton = page.getByRole('button', { name: /src\/written\.txt/ })
     await expect(fileButton).toBeVisible({ timeout: 20_000 })
     await fileButton.click()
-    await expect(page.getByText('+written by agent')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('.ib-code-view[data-codemirror="ready"]')).toContainText(
+      '+written by agent',
+      { timeout: 20_000 },
+    )
     await page.getByRole('button', { name: '接受变更' }).click()
     await expect(page.getByText('已接受').first()).toBeVisible({ timeout: 20_000 })
 

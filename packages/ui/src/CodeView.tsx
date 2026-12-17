@@ -97,6 +97,8 @@ export function CodeView({ value, ariaLabel, lineClasses, className }: CodeViewP
             ? [EditorView.decorations.of(DecorationClass.set(decorations))]
             : []),
         ]
+        const fallback = hostRef.current.querySelector('.ib-code-fallback')
+        if (fallback instanceof HTMLElement) fallback.style.display = 'none'
         const editor = new EditorView({
           state: EditorState.create({ doc: value, extensions }),
           parent: hostRef.current,

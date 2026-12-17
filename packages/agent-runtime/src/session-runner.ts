@@ -161,8 +161,8 @@ export class AcpSessionRunner {
       await this.transitionToIdle(hostSessionId)
       return { stopReason: response.stopReason }
     } catch (error) {
-      await this.markFailed(hostSessionId, `agent_error: ${errorMessage(error)}`)
       entry.closing = true
+      await this.markFailed(hostSessionId, `agent_error: ${errorMessage(error)}`)
       this.sessions.delete(hostSessionId)
       try {
         await entry.client.close()
@@ -260,18 +260,26 @@ export class AcpSessionRunner {
   }
 
   private async markFailed(hostSessionId: string, reason: string): Promise<void> {
-    try {
-      const session = await this.options.engine.getSession(hostSessionId)
-      if (session.state === 'failed' || session.state === 'ended' || session.state === 'archived') {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const session = await this.options.engine.getSession(hostSessionId)
+        if (
+          session.state === 'failed' ||
+          session.state === 'ended' ||
+          session.state === 'archived'
+        ) {
+          return
+        }
+        const target: SessionState = 'failed'
+        if (session.state === 'created') {
+          await this.options.engine.transition(hostSessionId, 'starting', reason)
+        }
+        await this.options.engine.transition(hostSessionId, target, reason)
         return
+      } catch {
+        // A concurrent event append may have changed the session tail; retry with a fresh read.
+        await new Promise((resolve) => setTimeout(resolve, 5))
       }
-      const target: SessionState = 'failed'
-      if (session.state === 'created') {
-        await this.options.engine.transition(hostSessionId, 'starting', reason)
-      }
-      await this.options.engine.transition(hostSessionId, target, reason)
-    } catch {
-      // best-effort: never mask the original failure
     }
   }
 
@@ -292,6 +300,7 @@ export class AcpSessionRunner {
   private async handleClientClosed(hostSessionId: string, error: string): Promise<void> {
     const entry = this.sessions.get(hostSessionId)
     if (!entry || entry.closing) return
+    entry.closing = true
     await this.markFailed(hostSessionId, `agent_process_exited: ${error}`)
     this.sessions.delete(hostSessionId)
     await this.cancelPendingPermissions(hostSessionId)
