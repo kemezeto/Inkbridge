@@ -36,3 +36,5 @@ Electron E2E 规格尚待 Electron 二进制可运行后补充（`*.electron.spe
     pnpm exec playwright test --project=electron tests/e2e/m1/packaged.electron.spec.ts
   ```
 - GitHub Actions `main.yml` 的 `package-linux` 作业构建 AppImage + deb，并对未压缩目录与 AppImage 解包产物分别运行该冒烟（2026-12-17 均通过，2.2~4.4s），同时校验 deb/AppImage 内嵌 Host 的 `--info`。
+
+- Windows 安装包由 `main.yml` 的 `package-windows`（windows-latest）构建为 NSIS 安装程序与 zip 免安装版，并上传 `inkbridge-windows-installers` 工件；CI 会执行 `ELECTRON_RUN_AS_NODE=1 win-unpacked/Inkbridge.exe resources/server/main.mjs --info` 校验内嵌 Host。GUI 终端/PTY 交互需在 Windows 本机手工验证。

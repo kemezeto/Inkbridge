@@ -154,3 +154,14 @@
   - 契约 C-1 更新为测试代理新能力值。
 - **CI 结果**（提交 `be6e125`，run `49998423182`）：全部作业通过（`e2e-electron`、`e2e-web`、`package-linux`、ubuntu/macOS/Windows `verify`；集成 9 文件/17 测试、单元 76、契约 19）。
 - **限制**：仅支持持久化的 idle 会话自动重附着；failed/ended 会话不可继续；仅声明 resume/load 能力的 Agent 支持该流程（不支持时给出明确错误并标记失败）。
+
+
+## 13. Windows 安装包构建（nsis + zip，2026-12-17）
+
+- `scripts/build-desktop-bundle.mjs` 新增 Windows 分支：跳过 electron-rebuild，直接使用 node-pty 的 N-API `prebuilds/win32-x64`，并复制其运行时通过 `__dirname` 加载的辅助脚本（`worker/conoutSocketWorker.js`、`shared/conout.js`、`conpty_console_list_agent.js`、`utils.js`）；`server/main.mjs` 与 `testkit/acp-test-agent.mjs` 照常由 esbuild 打包。
+- `apps/desktop/electron-builder.yml`：Windows 目标 `nsis` + `zip`（NSIS `oneClick: false`、允许选择安装目录）；根脚本 `package:desktop:win`；CI 新增 `package-windows`（windows-latest）作业，构建并校验 `ELECTRON_RUN_AS_NODE=1 win-unpacked/Inkbridge.exe resources/server/main.mjs --info`，上传 `inkbridge-windows-installers` 工件。
+- CI 结果（提交 `f045bd6`，run `50001208342`）：`package-windows` ✅、`package-linux` ✅、`e2e-web` ✅、`e2e-electron` ✅、ubuntu/macOS/Windows `verify` ✅。Windows 产物（未签名）：
+  - `Inkbridge-0.0.0.exe`（NSIS 安装程序，约 126.6 MB）
+  - `Inkbridge-0.0.0.zip`（免安装解压版，约 160.8 MB）
+  - 内嵌 `protocolVersion: 1` 的 Host 通过 `ELECTRON_RUN_AS_NODE` 检查。
+- 说明：未配置代码签名（SmartScreen 可能提示）；Windows GUI 终端/PTY 实际交互由用户在本地安装测试；Linux AppImage 解包冒烟偶发失败已通过等待空闲状态后再发送下一条提示修复（E2E 流程稳定化）。
