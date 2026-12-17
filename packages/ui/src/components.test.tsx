@@ -108,7 +108,7 @@ describe('ChangeSetPanel', () => {
     ],
   }
 
-  it('lists files, shows diff and triggers accept/discard/select', () => {
+  it('lists files, shows diff and triggers accept/discard/select', async () => {
     const onSelect = vi.fn()
     const onAccept = vi.fn()
     const onDiscard = vi.fn()
@@ -123,8 +123,8 @@ describe('ChangeSetPanel', () => {
       />,
     )
     expect(screen.getByText(/共 2 个文件 · \+3 \/ -1/)).toBeTruthy()
-    expect(screen.getByText('+new')).toBeTruthy()
-    expect(screen.getByText('-old')).toBeTruthy()
+    expect(await screen.findByText('+new')).toBeTruthy()
+    expect(await screen.findByText('-old')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /b\.txt/ }))
     expect(onSelect).toHaveBeenCalledWith('b.txt')
     fireEvent.click(screen.getByRole('button', { name: '接受变更' }))
@@ -140,7 +140,7 @@ describe('ChangeSetPanel', () => {
 })
 
 describe('FilePanel, GitPanel, SessionList', () => {
-  it('renders file entries and invokes handlers', () => {
+  it('renders file entries and invokes handlers', async () => {
     const onOpenDir = vi.fn()
     const onOpenFile = vi.fn()
     render(
@@ -156,7 +156,7 @@ describe('FilePanel, GitPanel, SessionList', () => {
         onOpenFile={onOpenFile}
       />,
     )
-    expect(screen.getByText('# hello')).toBeTruthy()
+    expect(await screen.findByText('# hello')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /📁 src/ }))
     expect(onOpenDir).toHaveBeenCalledWith('src')
     fireEvent.click(screen.getByRole('button', { name: /📄 README\.md/ }))

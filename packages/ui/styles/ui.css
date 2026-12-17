@@ -117,9 +117,11 @@ select {
   flex: 1;
   overflow: auto;
   padding: var(--ib-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--ib-space-3);
+  display: block;
+}
+
+.ib-timeline-row {
+  margin-bottom: var(--ib-space-3);
 }
 
 .ib-composer {
@@ -624,4 +626,10 @@ input:focus-visible {
 
 .ib-code-view .cm-scroller {
   overflow: auto;
+}
+
+.ib-code-fallback {
+  margin: 0;
+  border-radius: 0;
+  max-height: 360px;
 }

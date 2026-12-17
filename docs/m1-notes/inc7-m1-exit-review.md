@@ -81,3 +81,8 @@
 - 已按 ADR-0007 接入 CodeMirror 6 只读查看器（文件内容与统一 diff 行着色），替换原 `<pre>` 展示；见 [Inc 5 报告第 7 节](inc5-report.md)。
 - Web 构建 gzip 235.93 KB（仍低于 250 KB 预算，接近上限，后续应懒加载 CodeMirror）。
 - 阻塞项 4 中的 CodeMirror 6 已消除；剩余虚拟化、Radix/Tailwind/Lucide、safeStorage、打包等不变。
+
+### 7.2 追加：时间线虚拟化与 CodeMirror 懒加载（2026-12-17）
+
+- 长列表虚拟化（TanStack Virtual，条目 ≥ 80 自动启用）与 CodeMirror 6 懒加载已实现；初始 Web JS gzip 降至 180.00 KB（异步加载 CodeMirror chunk 共约 84 KB）。详见 [Inc 5 报告第 8 节](inc5-report.md)。
+- 阻塞项 4 中的"虚拟化"代码侧已消除（真实浏览器滚动性能与虚拟化交互仍待 Chromium 验证）；剩余 Radix/Tailwind/Lucide、safeStorage、打包等不变。

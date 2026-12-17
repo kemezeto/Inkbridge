@@ -117,3 +117,10 @@
 - `ChangeSetPanel`/`FilePanel` 现有 jsdom 测试继续通过（CodeMirror 在 jsdom 下渲染文本与装饰）；`pnpm verify` exit 0（单元 22 文件/76 测试、集成 8 文件/16 测试、契约 19 测试；许可证 180 包）。
 - Web 构建：JS 812.28 KB（**gzip 235.93 KB**，仍低于 250 KB gzip 预算，但已接近上限；后续应将 CodeMirror 按需懒加载以释放初始壳预算）、CSS 15.64 KB（gzip 3.54 KB）。
 - **仍未完成**：长列表虚拟化（TanStack Virtual）、Radix Primitives/Tailwind/Lucide 接入、真实浏览器 E2E 执行与体验探针、正式设计走查与可用性测试。
+
+## 8. 后续补记：CodeMirror 懒加载与时间线虚拟化（2026-12-17）
+
+- **CodeMirror 6 懒加载**：`CodeView` 改为动态 `import('@codemirror/state' | '@codemirror/view')`；加载前用 `<pre>` 回退呈现（保证首屏与无 JS 布局时不空白，也保持 jsdom 组件测试同步可读），加载后替换为 CodeMirror 只读视图；Vite 将 CodeMirror 拆为独立异步 chunk。
+- **长列表虚拟化**：按 ADR-0007 接入 `@tanstack/react-virtual`（MIT）。`SessionTimeline` 在条目数 ≥ `TIMELINE_VIRTUALIZE_THRESHOLD`（80）时自动启用虚拟滚动（动态测量行高、`overscan: 6`、绝对定位行），短列表保持普通渲染；新增 `virtualize` 属性可强制开关；样式调整为块级滚动容器 + 行间距。
+- **验证**：`pnpm verify` exit 0（单元 22 文件/76 测试、集成 8 文件/16 测试、契约 19 测试；许可证 182 包；边界 13 包/89 文件）。Web 构建：初始 JS gzip **180.00 KB**（较接入 CodeMirror 时的 235.93 KB 降低 55.9 KB，低于 250 KB 预算），CodeMirror 异步 chunk 分别为 gzip 67.49 KB / 16.68 KB；CSS gzip 3.57 KB。
+- **说明**：虚拟化在 jsdom 中无法获得真实布局（尝试 mock 尺寸的单测未能驱动 virtualizer 渲染窗口，已移除该测试），真实滚动/10,000 条会话性能仍须在浏览器环境用 Playwright/体验探针验证；CodeMirror 懒加载与虚拟化的浏览器端真实交互同样待 Chromium/Electron 环境确认。
