@@ -4,6 +4,7 @@
 # loopback gateway. Native node-pty is shipped next to the server bundle.
 appId: dev.inkbridge.app
 productName: Inkbridge
+artifactName: ${productName}-${version}.${ext}
 directories:
   output: release
   buildResources: build
