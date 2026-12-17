@@ -93,9 +93,17 @@ jobs:
       - name: Inspect Linux artifacts
         run: |
           ls -lh apps/desktop/release
-          dpkg-deb --info apps/desktop/release/*.deb | head -30
-          dpkg-deb --contents apps/desktop/release/*.deb | grep -E 'inkbridge$|app\.asar|server/main\.mjs' | head
-          file apps/desktop/release/*.AppImage
+          dpkg-deb --info apps/desktop/release/Inkbridge-*.deb | head -30
+          dpkg-deb --contents apps/desktop/release/Inkbridge-*.deb | grep -E 'opt/Inkbridge/inkbridge$|app\.asar|server/main\.mjs' | head
+          file apps/desktop/release/Inkbridge-*.AppImage
+          rm -rf /tmp/inkbridge-deb && mkdir -p /tmp/inkbridge-deb
+          dpkg-deb -x apps/desktop/release/Inkbridge-*.deb /tmp/inkbridge-deb
+          ELECTRON_RUN_AS_NODE=1 /tmp/inkbridge-deb/opt/Inkbridge/inkbridge \
+            /tmp/inkbridge-deb/opt/Inkbridge/resources/server/main.mjs --info | head -8
+          chmod +x apps/desktop/release/Inkbridge-*.AppImage
+          (cd apps/desktop/release && ./Inkbridge-*.AppImage --appimage-extract >/dev/null)
+          ELECTRON_RUN_AS_NODE=1 apps/desktop/release/squashfs-root/inkbridge \
+            apps/desktop/release/squashfs-root/resources/server/main.mjs --info | head -8
       - name: Inspect packaged resources and bundled Host
         run: |
           ls -la apps/desktop/release/linux-unpacked/resources
@@ -106,6 +114,11 @@ jobs:
         run: >-
           xvfb-run -a env
           INKBRIDGE_PACKAGED_EXECUTABLE="$PWD/apps/desktop/release/linux-unpacked/inkbridge"
+          pnpm exec playwright test --project=electron tests/e2e/m1/packaged.electron.spec.ts
+      - name: AppImage-extracted desktop smoke (xvfb + Electron)
+        run: >-
+          xvfb-run -a env
+          INKBRIDGE_PACKAGED_EXECUTABLE="$PWD/apps/desktop/release/squashfs-root/inkbridge"
           pnpm exec playwright test --project=electron tests/e2e/m1/packaged.electron.spec.ts
 
   # TODO(Inc 5/6): add full Web E2E, Electron E2E matrix, coverage summary and build/packaging smoke.
