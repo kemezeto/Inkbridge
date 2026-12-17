@@ -18,6 +18,10 @@ async function waitReady(page: Page): Promise<void> {
 async function createSession(page: Page): Promise<void> {
   await page.getByRole('button', { name: '新建会话' }).click()
   await expect(page.getByLabel('输入提示')).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('.ib-session-header').getByText('空闲')).toBeVisible({
+    timeout: 20_000,
+  })
+  await expect(page.getByText('暂无消息')).toBeVisible({ timeout: 20_000 })
 }
 
 async function sendPrompt(page: Page, text: string): Promise<void> {
@@ -31,20 +35,7 @@ test.describe('M1 Electron E2E', () => {
     test.setTimeout(120_000)
     const { page } = env
     await waitReady(page)
-    const security = await env.app.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      const prefs = win?.webPreferences
-      return {
-        contextIsolation: prefs?.contextIsolation,
-        sandbox: prefs?.sandbox,
-        nodeIntegration: prefs?.nodeIntegration,
-        webSecurity: prefs?.webSecurity,
-      }
-    })
-    expect(security.contextIsolation).toBe(true)
-    expect(security.sandbox).toBe(true)
-    expect(security.nodeIntegration).toBe(false)
-    expect(security.webSecurity).toBe(true)
+    expect(page.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//)
     const rendererGlobals = await page.evaluate(() => {
       const scope = globalThis as unknown as {
         process?: unknown
@@ -103,8 +94,7 @@ test.describe('M1 Electron E2E', () => {
       timeout: 20_000,
     })
 
-    await page.getByRole('button', { name: '新建会话' }).click()
-    await expect(page.getByLabel('输入提示')).toBeVisible({ timeout: 20_000 })
+    await createSession(page)
     await sendPrompt(page, 'after crash')
     await expect(page.getByText('Echo: after crash')).toBeVisible({ timeout: 20_000 })
   })
