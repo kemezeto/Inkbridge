@@ -88,8 +88,14 @@ jobs:
         run: pnpm install --frozen-lockfile --allow-build electron
       - run: pnpm build
       - run: node scripts/build-desktop-bundle.mjs
-      - name: Build Linux unpacked desktop app
-        run: pnpm --filter @inkbridge/desktop exec electron-builder --linux dir --publish never
+      - name: Build Linux desktop app and installers (AppImage + deb)
+        run: pnpm --filter @inkbridge/desktop exec electron-builder --linux --publish never
+      - name: Inspect Linux artifacts
+        run: |
+          ls -lh apps/desktop/release
+          dpkg-deb --info apps/desktop/release/*.deb | head -30
+          dpkg-deb --contents apps/desktop/release/*.deb | grep -E 'inkbridge$|app\.asar|server/main\.mjs' | head
+          file apps/desktop/release/*.AppImage
       - name: Inspect packaged resources and bundled Host
         run: |
           ls -la apps/desktop/release/linux-unpacked/resources

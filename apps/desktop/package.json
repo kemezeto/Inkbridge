@@ -15,5 +15,9 @@
     "dev": "electron .",
     "start": "electron ."
   },
-  "author": "Inkbridge Contributors"
+  "author": {
+    "name": "Inkbridge Contributors",
+    "email": "maintainers@inkbridge.invalid"
+  },
+  "homepage": "https://github.com/kemezeto/Inkbridge"
 }

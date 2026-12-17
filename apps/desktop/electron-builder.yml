@@ -19,6 +19,7 @@ extraResources:
     to: testkit
 linux:
   executableName: inkbridge
+  maintainer: Inkbridge Contributors <maintainers@inkbridge.invalid>
   target:
     - AppImage
     - deb

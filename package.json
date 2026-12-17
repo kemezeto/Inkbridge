@@ -33,7 +33,7 @@
     "test:perf:terminal": "node tests/perf/terminal-bench.mjs",
     "postinstall": "node scripts/postinstall.mjs",
     "bundle:desktop": "pnpm build && node scripts/build-desktop-bundle.mjs",
-    "package:desktop:linux": "pnpm build && node scripts/build-desktop-bundle.mjs && pnpm --filter @inkbridge/desktop exec electron-builder --linux dir --publish never"
+    "package:desktop:linux": "pnpm build && node scripts/build-desktop-bundle.mjs && pnpm --filter @inkbridge/desktop exec electron-builder --linux --publish never"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
