@@ -11,4 +11,5 @@
 - `host-daemon.test.ts`：真实 `serve` 守护进程生命周期（Web/网关/会话、SIGKILL 后同目录重启保留数据、父 stdin 关闭触发优雅退出）。
 - `terminal-access.test.ts`：终端访问方法（list/create/write/resize/close/output）与终端输出订阅流、退订与错误处理。
 - `session-export.test.ts`：会话导出开放目录包（manifest 校验和、events JSONL、session/changeSet 元数据、对象）、独立解析校验、篡改检测与 CLI 导出。
+- `storage-fault.test.ts`：故障注入驱动模拟 EIO/ENOSPC（INSERT/COMMIT 失败）→ 回滚、seq 不消耗、数据不变、解除后可恢复。
 - `storage-recovery.test.ts` 支持 `INKBRIDGE_CRASH_ROUNDS`（默认 40；200 轮示例 `INKBRIDGE_CRASH_ROUNDS=200 pnpm exec vitest run tests/integration/storage-recovery.test.ts`）。

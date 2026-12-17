@@ -74,3 +74,4 @@
 - [10 · 里程碑、范围与完成标准](../10-roadmap.md)、[12 · M1 验收场景与测试方案](../12-m1-acceptance.md)、[14 · M1 启动清单与工程骨架方案](../14-m1-kickoff.md)
 - [Inc 0](inc0-report.md) ~ [Inc 6](inc6-report.md) 报告与 [Inc 5 补记](inc5-report.md#6-后续补记终端面板接入2026-12-17)
 - [13 · M0 可行性原型报告](../13-m0-prototype-report.md)
+

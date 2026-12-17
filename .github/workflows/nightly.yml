@@ -9,9 +9,10 @@ permissions:
   contents: read
 
 jobs:
-  nightly-skeleton:
-    name: nightly (skeleton — placeholders until later increments)
+  nightly:
+    name: nightly (benchmarks, chaos, soak)
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,9 +24,21 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      # Inc 0 skeleton placeholders (see docs/14-m1-kickoff.md section 5.2 / 6):
-      # TODO(Inc 1+): benchmark suite + interaction probes on fixed-spec runner, 8h soak, fault injection,
-      #               disk-fault tests, fuzz/property tests (M2+). Replace placeholders with real suites.
-      - run: pnpm test:perf
-      - run: pnpm test:chaos
-      - run: pnpm test:soak
+      - name: Storage benchmark (10s @ 1000 events/s)
+        run: pnpm test:perf:storage
+      - name: Terminal PTY benchmark
+        run: pnpm test:perf:terminal
+      - name: Chaos — 200-round crash consistency
+        run: pnpm test:chaos
+      # Hosted runners cap jobs at 6h; the full 8-hour M1 soak needs a dedicated runner
+      # (run: node tests/soak/m1-soak.mjs 28800). Here we run a 60s smoke every night.
+      - name: Soak smoke (60s; full 8h soak on dedicated runner)
+        run: node --expose-gc tests/soak/m1-soak.mjs 60 25
+      - name: Upload soak/benchmark logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-logs
+          path: |
+            tests/soak/*.json
+          if-no-files-found: ignore
