@@ -31,6 +31,7 @@ import {
   WorkspaceFileService,
   WorkspaceGitService,
 } from '@inkbridge/workspace'
+import { WebGateway, type WebGatewayInfo } from './web-gateway.js'
 import { createWorkspaceBridge } from './workspace-bridge.js'
 
 export interface HeadlessHostOptions {
@@ -75,6 +76,7 @@ export class HeadlessHost {
   private readonly accessHolder: { server?: AccessServer }
   private accessServer: AccessServer | null = null
   private accessInfo: { socketPath: string; authToken: string } | null = null
+  private webGateway: WebGateway | null = null
 
   private constructor(
     options: HeadlessHostOptions,
@@ -335,6 +337,23 @@ export class HeadlessHost {
     return this.accessInfo
   }
 
+  /** Starts the loopback HTTP/WebSocket gateway for the built Web client (Inc 5, M1 trusted LAN/loopback). */
+  async startWebGateway(
+    options: { port?: number; host?: string; staticDir?: string } = {},
+  ): Promise<WebGatewayInfo> {
+    if (this.webGateway) return this.webGateway.info()
+    if (!this.accessInfo) throw new Error('Start the access server before the web gateway')
+    const gateway = await WebGateway.start({
+      accessSocketPath: this.accessInfo.socketPath,
+      authToken: this.accessInfo.authToken,
+      ...(options.staticDir !== undefined ? { staticDir: options.staticDir } : {}),
+      ...(options.host !== undefined ? { host: options.host } : {}),
+      ...(options.port !== undefined ? { port: options.port } : {}),
+    })
+    this.webGateway = gateway
+    return gateway.info()
+  }
+
   private registerAccessMethods(server: AccessServer): void {
     const asObject = (params: unknown): Record<string, unknown> => {
       if (!params || typeof params !== 'object' || Array.isArray(params)) {
@@ -498,6 +517,18 @@ export class HeadlessHost {
         await this.git.stage(paths as string[] | undefined)
         return {}
       })
+      .registerMethod('git.unstage', async (params) => {
+        const obj = params === undefined ? {} : asObject(params)
+        const paths = obj.paths
+        if (
+          paths !== undefined &&
+          (!Array.isArray(paths) || paths.some((p) => typeof p !== 'string'))
+        ) {
+          throw new AccessMethodError('invalid_params', 'paths must be an array of strings')
+        }
+        await this.git.unstage(paths as string[] | undefined)
+        return {}
+      })
       .registerMethod('git.commit', async (params) => {
         const obj = asObject(params)
         const message = requireString(obj, 'message')
@@ -531,6 +562,11 @@ export class HeadlessHost {
   }
 
   async close(): Promise<void> {
+    if (this.webGateway) {
+      const gateway = this.webGateway
+      this.webGateway = null
+      await gateway.close()
+    }
     if (this.accessServer) {
       const server = this.accessServer
       this.accessServer = null

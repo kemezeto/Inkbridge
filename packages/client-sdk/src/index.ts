@@ -13,3 +13,5 @@ export type {
   SubscribeOptions,
 } from './client.js'
 export { AccessClient, AccessClientError } from './client.js'
+export type { WebSocketFactory, WebSocketLike } from './websocket-transport.js'
+export { WebSocketTransport } from './websocket-transport.js'

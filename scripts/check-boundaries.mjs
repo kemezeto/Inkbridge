@@ -100,9 +100,11 @@ function extractSpecifiers(source) {
 
 const packages = findPackages()
 const knownNames = new Set()
+const packageExports = new Map()
 for (const dir of packages) {
   const pkg = readJson(path.join(dir, 'package.json'))
   knownNames.add(pkg.name)
+  packageExports.set(pkg.name, new Set(Object.keys(pkg.exports ?? {})))
 }
 
 const violations = []
@@ -155,6 +157,27 @@ for (const dir of packages) {
         )
         const exact = [...knownNames].find((n) => specifier === n)
         if (!exact) {
+          // Allow explicitly exported subpaths (e.g. "./tokens.css" in package.json#exports).
+          const subpathOwner = [...knownNames]
+            .filter((n) => specifier.startsWith(`${n}/`))
+            .sort((a, b) => b.length - a.length)[0]
+          if (subpathOwner) {
+            const subpath = `./${specifier.slice(subpathOwner.length + 1)}`
+            if (packageExports.get(subpathOwner)?.has(subpath)) {
+              if (subpathOwner !== name && !allowed.includes(subpathOwner)) {
+                violations.push({
+                  where,
+                  message: `package "${name}" must not import "${subpathOwner}" (allowed: ${allowed.join(', ') || 'none'})`,
+                })
+              }
+              continue
+            }
+            violations.push({
+              where,
+              message: `deep import "${specifier}" is forbidden; "${subpath}" is not an exported subpath of "${subpathOwner}"`,
+            })
+            continue
+          }
           if (target.length > 0) {
             violations.push({
               where,

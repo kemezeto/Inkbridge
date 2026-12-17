@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config'
 const fromRoot = (path: string): string => fileURLToPath(new URL(path, import.meta.url))
 
 export default defineConfig({
+  esbuild: { jsx: 'automatic' },
   resolve: {
     alias: [
       {
@@ -35,7 +36,13 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'tests/**/*.test.ts'],
+    include: [
+      'packages/**/*.test.ts',
+      'packages/**/*.test.tsx',
+      'apps/**/*.test.ts',
+      'apps/**/*.test.tsx',
+      'tests/**/*.test.ts',
+    ],
     exclude: ['**/node_modules/**', '**/dist/**', 'spikes/**'],
     passWithNoTests: true,
   },

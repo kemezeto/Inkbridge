@@ -6,19 +6,31 @@
   "description": "Shared design tokens, components and core views. Depends only on client-sdk and protocol; no Node builtins.",
   "dependencies": {
     "@inkbridge/client-sdk": "workspace:*",
-    "@inkbridge/protocol": "workspace:*"
+    "@inkbridge/protocol": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./tokens.css": "./styles/tokens.css",
+    "./styles.css": "./styles/ui.css"
   },
   "files": [
-    "dist"
+    "dist",
+    "styles"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.3.0"
   }
 }
