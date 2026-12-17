@@ -33,6 +33,7 @@ function makeBinDir(files: string[]): string {
 }
 
 const existsExecutable = (candidate: string): boolean => fs.existsSync(candidate)
+const hostPlatform = process.platform
 
 describe('ACP adapter discovery', () => {
   it('finds executables on POSIX PATH and via direct paths', () => {
@@ -40,21 +41,21 @@ describe('ACP adapter discovery', () => {
     expect(
       findExecutableOnPath('opencode', {
         pathEnv: bin,
-        platform: 'linux',
+        platform: hostPlatform,
         isExecutable: existsExecutable,
       }),
     ).toBe(path.join(bin, 'opencode'))
     expect(
       findExecutableOnPath('missing-agent', {
         pathEnv: bin,
-        platform: 'linux',
+        platform: hostPlatform,
         isExecutable: existsExecutable,
       }),
     ).toBeNull()
     expect(
       findExecutableOnPath(path.join(bin, 'opencode'), {
         pathEnv: '',
-        platform: 'linux',
+        platform: hostPlatform,
         isExecutable: existsExecutable,
       }),
     ).toBe(path.join(bin, 'opencode'))
@@ -79,7 +80,7 @@ describe('ACP adapter discovery', () => {
     const bin = makeBinDir(['claude-code-acp'])
     const detections = detectAcpAdapters({
       pathEnv: bin,
-      platform: 'linux',
+      platform: hostPlatform,
       isExecutable: existsExecutable,
     })
     expect(detections).toHaveLength(ACP_LAUNCH_PRESETS.length)
@@ -94,7 +95,7 @@ describe('ACP adapter discovery', () => {
     const bin = makeBinDir(['opencode'])
     const resolved = resolveAdapterLaunch('opencode', {
       pathEnv: bin,
-      platform: 'linux',
+      platform: hostPlatform,
       isExecutable: existsExecutable,
     })
     expect(resolved.command).toBe(path.join(bin, 'opencode'))
@@ -105,7 +106,7 @@ describe('ACP adapter discovery', () => {
     expect(() =>
       resolveAdapterLaunch('codex-acp', {
         pathEnv: bin,
-        platform: 'linux',
+        platform: hostPlatform,
         isExecutable: existsExecutable,
       }),
     ).toThrow(/not installed.*codex login/i)
