@@ -61,7 +61,11 @@ describe('ACP adapter discovery', () => {
 
   it('detects all presets and falls back to alternate command names', () => {
     const bin = makeBinDir(['claude-code-acp'])
-    const detections = detectAcpAdapters({ pathEnv: bin, platform: 'linux' })
+    const detections = detectAcpAdapters({
+      pathEnv: bin,
+      platform: 'linux',
+      isExecutable: existsExecutable,
+    })
     expect(detections).toHaveLength(ACP_LAUNCH_PRESETS.length)
     const claude = detections.find((item) => item.preset.id === 'claude-agent-acp')
     expect(claude).toMatchObject({ available: true })
@@ -72,15 +76,23 @@ describe('ACP adapter discovery', () => {
 
   it('resolves launch commands with explicit paths and reports actionable errors', () => {
     const bin = makeBinDir(['opencode'])
-    const resolved = resolveAdapterLaunch('opencode', { pathEnv: bin, platform: 'linux' })
+    const resolved = resolveAdapterLaunch('opencode', {
+      pathEnv: bin,
+      platform: 'linux',
+      isExecutable: existsExecutable,
+    })
     expect(resolved.command).toBe(path.join(bin, 'opencode'))
     expect(resolved.args).toEqual(['acp'])
     expect(resolveAdapterLaunch('codex-acp', { executablePath: '/opt/codex-acp' }).command).toBe(
       path.resolve('/opt/codex-acp'),
     )
-    expect(() => resolveAdapterLaunch('codex-acp', { pathEnv: bin, platform: 'linux' })).toThrow(
-      /not installed.*codex login/i,
-    )
+    expect(() =>
+      resolveAdapterLaunch('codex-acp', {
+        pathEnv: bin,
+        platform: 'linux',
+        isExecutable: existsExecutable,
+      }),
+    ).toThrow(/not installed.*codex login/i)
     expect(() => resolveAdapterLaunch('nope')).toThrow(/Unknown ACP adapter preset/)
     expect(resolveAcpPreset('opencode')?.displayName).toBe('OpenCode')
   })
