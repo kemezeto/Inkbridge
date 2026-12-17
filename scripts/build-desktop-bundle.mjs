@@ -25,6 +25,19 @@ for (const required of [serverDistEntry, testAgentEntry]) {
 fs.rmSync(resourcesDir, { recursive: true, force: true })
 fs.mkdirSync(path.join(resourcesDir, 'server'), { recursive: true })
 fs.mkdirSync(path.join(resourcesDir, 'testkit'), { recursive: true })
+fs.writeFileSync(
+  path.join(resourcesDir, 'server/package.json'),
+  JSON.stringify(
+    {
+      name: 'inkbridge-runtime',
+      private: true,
+      version: '0.0.0',
+      dependencies: { 'node-pty': '1.1.0' },
+    },
+    null,
+    2,
+  ),
+)
 
 await build({
   entryPoints: [serverDistEntry],
@@ -72,14 +85,58 @@ const copyInto = (relative) => {
   fs.mkdirSync(path.dirname(destination), { recursive: true })
   fs.cpSync(source, destination, { recursive: true, preserveTimestamps: true })
 }
-for (const entry of ['package.json', 'LICENSE', 'lib', 'build/Release', 'prebuilds']) {
-  const source = path.join(nodePtyRoot, entry)
-  if (entry === 'prebuilds') {
-    const platformDir = `${process.platform}-${process.arch}`
-    if (fs.existsSync(path.join(source, platformDir))) copyInto(`prebuilds/${platformDir}`)
-  } else {
-    copyInto(entry)
-  }
+for (const entry of [
+  'package.json',
+  'LICENSE',
+  'binding.gyp',
+  'lib',
+  'src',
+  'deps',
+  'third_party',
+  'scripts',
+]) {
+  copyInto(entry)
+}
+
+// node-gyp needs node-addon-api headers while compiling.
+const nodeAddonApiSource = path.join(path.dirname(nodePtyRoot), 'node-addon-api')
+if (fs.existsSync(nodeAddonApiSource)) {
+  fs.cpSync(
+    fs.realpathSync(nodeAddonApiSource),
+    path.join(nodePtyDest, 'node_modules/node-addon-api'),
+    { recursive: true, preserveTimestamps: true },
+  )
+}
+
+// Rebuild node-pty against the Electron binary's Node ABI: the packaged Host runs with
+// ELECTRON_RUN_AS_NODE=1, whose native module ABI differs from the system Node 24 ABI.
+const requireFromDesktop = createRequire(path.join(repoRoot, 'apps/desktop/package.json'))
+const electronPackage = requireFromDesktop('electron/package.json')
+const electronVersion = electronPackage.version
+const { rebuild } = await import('@electron/rebuild')
+await rebuild({
+  buildPath: path.join(resourcesDir, 'server'),
+  electronVersion,
+  onlyModules: ['node-pty'],
+  force: true,
+  buildFromSource: true,
+})
+const ptyNode = path.join(nodePtyDest, 'build/Release/pty.node')
+if (!fs.existsSync(ptyNode)) {
+  console.error(`node-pty rebuild did not produce ${ptyNode}`)
+  process.exit(1)
+}
+// Keep only runtime files in the packaged resource directory.
+for (const devOnly of [
+  'binding.gyp',
+  'src',
+  'deps',
+  'third_party',
+  'scripts',
+  'prebuilds',
+  'node_modules',
+]) {
+  fs.rmSync(path.join(nodePtyDest, devOnly), { recursive: true, force: true })
 }
 for (const helper of [
   path.join(nodePtyDest, 'build/Release/spawn-helper'),
