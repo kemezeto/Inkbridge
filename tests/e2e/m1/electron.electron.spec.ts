@@ -89,10 +89,14 @@ test.describe('M1 Electron E2E', () => {
     expect(mainPid).toBeDefined()
     const hostPid = findHostPid(mainPid ?? 0)
     expect(hostPid).not.toBeNull()
+    const beforeOrigin = new URL(page.url()).origin
+    const navigated = page.waitForURL((url) => url.origin !== beforeOrigin, { timeout: 30_000 })
     process.kill(hostPid ?? 0, 'SIGKILL')
 
     await expect.poll(() => findHostPid(mainPid ?? 0), { timeout: 30_000 }).not.toBe(hostPid)
+    await navigated
     await waitReady(page)
+    await expect(page.getByText('已连接 Host')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('Echo: before host kill')).toBeVisible({ timeout: 30_000 })
     await sendPrompt(page, 'after host restart')
     await expect(page.getByText('Echo: after host restart')).toBeVisible({ timeout: 30_000 })
