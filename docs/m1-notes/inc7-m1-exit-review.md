@@ -165,3 +165,11 @@
   - `Inkbridge-0.0.0.zip`（免安装解压版，约 160.8 MB）
   - 内嵌 `protocolVersion: 1` 的 Host 通过 `ELECTRON_RUN_AS_NODE` 检查。
 - 说明：未配置代码签名（SmartScreen 可能提示）；Windows GUI 终端/PTY 实际交互由用户在本地安装测试；Linux AppImage 解包冒烟偶发失败已通过等待空闲状态后再发送下一条提示修复（E2E 流程稳定化）。
+
+
+## 14. 真实磁盘异常验证（RLIMIT_FSIZE 与只读目录，2026-12-17）
+
+- 新增 `tests/integration/storage-disk-fault.test.ts` 与子进程夹具 `tests/integration/fixtures/append-until-limit.mjs`：
+  - **文件大小上限（类磁盘写满）**：通过 `bash` 设置 `ulimit -f 512`（256 KiB）并忽略 `SIGXFSZ`，让内核 `write(2)` 返回 `EFBIG`/`ENOSPC` 给 SQLite；子进程持续追加 32 KiB 事件，确认能在已写入若干事件后触发真实写入失败（非打开阶段）。父进程以正常限制重开数据库：`integrity_check=ok`、`seq` 连续、已确认事件完整、恢复空间后可继续追加。
+  - **只读数据目录**：非 root Runner 上将数据目录/文件设为只读后尝试打开/写入，断言产生明确错误（readonly/unable to open 等），恢复权限后数据完整且可继续写入（root 环境自动跳过）。
+- CI 结果（提交 `2484d34`，run `50004858230`）：全部作业通过（`verify` ubuntu/macOS/Windows、`e2e-web`、`e2e-electron`、`package-linux`、`package-windows`）。本地集成测试 10 文件 / 18 通过 + 1 跳过（root 跳过只读用例）。
