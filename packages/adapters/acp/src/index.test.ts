@@ -32,15 +32,31 @@ function makeBinDir(files: string[]): string {
   return dir
 }
 
+const existsExecutable = (candidate: string): boolean => fs.existsSync(candidate)
+
 describe('ACP adapter discovery', () => {
   it('finds executables on POSIX PATH and via direct paths', () => {
     const bin = makeBinDir(['opencode'])
-    expect(findExecutableOnPath('opencode', { pathEnv: bin, platform: 'linux' })).toBe(
-      path.join(bin, 'opencode'),
-    )
-    expect(findExecutableOnPath('missing-agent', { pathEnv: bin, platform: 'linux' })).toBeNull()
     expect(
-      findExecutableOnPath(path.join(bin, 'opencode'), { pathEnv: '', platform: 'linux' }),
+      findExecutableOnPath('opencode', {
+        pathEnv: bin,
+        platform: 'linux',
+        isExecutable: existsExecutable,
+      }),
+    ).toBe(path.join(bin, 'opencode'))
+    expect(
+      findExecutableOnPath('missing-agent', {
+        pathEnv: bin,
+        platform: 'linux',
+        isExecutable: existsExecutable,
+      }),
+    ).toBeNull()
+    expect(
+      findExecutableOnPath(path.join(bin, 'opencode'), {
+        pathEnv: '',
+        platform: 'linux',
+        isExecutable: existsExecutable,
+      }),
     ).toBe(path.join(bin, 'opencode'))
   })
 
