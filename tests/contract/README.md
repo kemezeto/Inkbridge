@@ -10,3 +10,13 @@ ACP 契约测试 C-1 ~ C-10（Inc 2 落地）：使用 `packages/testkit` 的确
 | `acp/c9-c10-client.test.ts` | C-9 客户端 fs/terminal 方法经权限代理；C-10 认证方法展示与触发 |
 
 运行：`pnpm test:contract`（脚本会先构建各包）。ACP v2 契约测试在 M2 加入。
+
+## Agent 适配器契约（M2 Inc 0）
+
+- `adapters/adapter-contract.test.ts`：两轮提示的通用契约冒烟（能力视图、事件序列连续、回合事件、消息投影、空闲状态）。默认使用确定性测试代理；设置以下环境变量可对真实适配器运行同一契约（默认 CI 不访问真实 Agent/外网）：
+  - `INKBRIDGE_ADAPTER_AGENT`：可执行文件路径
+  - `INKBRIDGE_ADAPTER_ARGS`：JSON 字符串数组（可选）
+  - `INKBRIDGE_ADAPTER_ENV`：JSON 对象（可选）
+  - `INKBRIDGE_ADAPTER_LABEL`：报告中的标签（可选）
+
+适配器发现与工具名称归一化位于 `packages/adapters/acp`，支持 PATH/PATHEXT 只读探测与 Claude Code/Codex/OpenCode 工具别名映射。

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "ACP adapter configuration package: launch presets, capability/tool-name normalization (M1 Inc 2).",
+  "description": "ACP adapter configuration package: launch presets, executable discovery and tool-name normalization (M1 Inc 2 / M2 Inc 0).",
   "dependencies": {
     "@inkbridge/agent-runtime": "workspace:*",
     "@inkbridge/core": "workspace:*",

@@ -1,0 +1,122 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  ACP_LAUNCH_PRESETS,
+  CANONICAL_TOOL_NAMES,
+  detectAcpAdapters,
+  findExecutableOnPath,
+  normalizeToolName,
+  resolveAcpPreset,
+  resolveAdapterLaunch,
+} from './index.js'
+
+const tempDirs: string[] = []
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
+})
+
+function makeBinDir(files: string[]): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkbridge-adapters-'))
+  tempDirs.push(dir)
+  for (const file of files) {
+    const full = path.join(dir, file)
+    fs.writeFileSync(full, '#!/bin/sh\nexit 0\n')
+    try {
+      fs.chmodSync(full, 0o755)
+    } catch {
+      // ignore on platforms without exec bits
+    }
+  }
+  return dir
+}
+
+describe('ACP adapter discovery', () => {
+  it('finds executables on POSIX PATH and via direct paths', () => {
+    const bin = makeBinDir(['opencode'])
+    expect(findExecutableOnPath('opencode', { pathEnv: bin, platform: 'linux' })).toBe(
+      path.join(bin, 'opencode'),
+    )
+    expect(findExecutableOnPath('missing-agent', { pathEnv: bin, platform: 'linux' })).toBeNull()
+    expect(
+      findExecutableOnPath(path.join(bin, 'opencode'), { pathEnv: '', platform: 'linux' }),
+    ).toBe(path.join(bin, 'opencode'))
+  })
+
+  it('simulates Windows PATHEXT resolution', () => {
+    const bin = makeBinDir(['claude-agent-acp.CMD', 'codex-acp.EXE'])
+    const detections = detectAcpAdapters({
+      pathEnv: [bin, '/nonexistent'].join(';'),
+      platform: 'win32',
+      env: { PATHEXT: '.EXE;.CMD' },
+    })
+    const claude = detections.find((item) => item.preset.id === 'claude-agent-acp')
+    const codex = detections.find((item) => item.preset.id === 'codex-acp')
+    expect(claude?.available).toBe(true)
+    expect(claude?.resolvedCommand).toBe(path.join(bin, 'claude-agent-acp.CMD'))
+    expect(codex?.available).toBe(true)
+    expect(codex?.resolvedCommand).toBe(path.join(bin, 'codex-acp.EXE'))
+  })
+
+  it('detects all presets and falls back to alternate command names', () => {
+    const bin = makeBinDir(['claude-code-acp'])
+    const detections = detectAcpAdapters({ pathEnv: bin, platform: 'linux' })
+    expect(detections).toHaveLength(ACP_LAUNCH_PRESETS.length)
+    const claude = detections.find((item) => item.preset.id === 'claude-agent-acp')
+    expect(claude).toMatchObject({ available: true })
+    expect(claude?.resolvedCommand).toBe(path.join(bin, 'claude-code-acp'))
+    const opencode = detections.find((item) => item.preset.id === 'opencode')
+    expect(opencode).toMatchObject({ available: false, resolvedCommand: null })
+  })
+
+  it('resolves launch commands with explicit paths and reports actionable errors', () => {
+    const bin = makeBinDir(['opencode'])
+    const resolved = resolveAdapterLaunch('opencode', { pathEnv: bin, platform: 'linux' })
+    expect(resolved.command).toBe(path.join(bin, 'opencode'))
+    expect(resolved.args).toEqual(['acp'])
+    expect(resolveAdapterLaunch('codex-acp', { executablePath: '/opt/codex-acp' }).command).toBe(
+      path.resolve('/opt/codex-acp'),
+    )
+    expect(() => resolveAdapterLaunch('codex-acp', { pathEnv: bin, platform: 'linux' })).toThrow(
+      /not installed.*codex login/i,
+    )
+    expect(() => resolveAdapterLaunch('nope')).toThrow(/Unknown ACP adapter preset/)
+    expect(resolveAcpPreset('opencode')?.displayName).toBe('OpenCode')
+  })
+})
+
+describe('canonical tool name normalization', () => {
+  it('normalizes Claude Code, Codex and OpenCode tool names', () => {
+    expect(normalizeToolName('Read').canonical).toBe('read_file')
+    expect(normalizeToolName('Write').canonical).toBe('write_file')
+    expect(normalizeToolName('MultiEdit').canonical).toBe('edit_file')
+    expect(normalizeToolName('apply_patch').canonical).toBe('edit_file')
+    expect(normalizeToolName('Bash').canonical).toBe('run_command')
+    expect(normalizeToolName('exec_command').canonical).toBe('run_command')
+    expect(normalizeToolName('shell').canonical).toBe('run_command')
+    expect(normalizeToolName('Glob').canonical).toBe('list_files')
+    expect(normalizeToolName('Grep').canonical).toBe('search_files')
+    expect(normalizeToolName('WebFetch').canonical).toBe('web_fetch')
+    expect(normalizeToolName('web_search').canonical).toBe('web_search')
+    expect(normalizeToolName('TodoWrite').canonical).toBe('todo')
+    expect(normalizeToolName('update_plan').canonical).toBe('todo')
+    expect(normalizeToolName('Task').canonical).toBe('subagent')
+    expect(normalizeToolName('ask_user').canonical).toBe('question')
+  })
+
+  it('maps namespaced and unknown tool names while preserving raw text', () => {
+    expect(normalizeToolName('functions.read')).toEqual({
+      canonical: 'read_file',
+      raw: 'functions.read',
+    })
+    expect(normalizeToolName('mcp__fs__read_file')).toEqual({
+      canonical: 'read_file',
+      raw: 'mcp__fs__read_file',
+    })
+    const unknown = normalizeToolName('mcp__browser__screenshot')
+    expect(unknown.canonical).toBe('other')
+    expect(unknown.raw).toBe('mcp__browser__screenshot')
+    expect(CANONICAL_TOOL_NAMES).toContain('other')
+  })
+})

@@ -1,6 +1,6 @@
 # Inkbridge 设计文档
 
-本目录是 Inkbridge 的设计文档集合。项目目前处于**设计阶段**：没有代码，技术选型逐步确定中（已确定的选型见 [adr/](adr/) 与 [09-open-decisions.md](09-open-decisions.md)），所有文档均为活文档，会随讨论与 ADR 持续修订。
+本目录是 Inkbridge 的设计与阶段记录文档集合。项目已完成 M0 设计选型并推进到 **M1 收尾 + M2 启动（2026-12-17）**：M1 核心本地工作台、Web/Electron 客户端、CI 与 Linux/Windows 打包已落地（遗留验证项见 [M1 收尾报告](m1-notes/inc7-m1-exit-review.md)）；M2 多 Agent/工作流/插件按 [15 · M2 启动与增量计划](15-m2-kickoff.md) 开始。所有文档均为活文档，会随讨论与 ADR 持续修订。
 
 ## 建议阅读顺序
 
@@ -30,6 +30,7 @@
 - [M1 Inc 5 报告](m1-notes/inc5-report.md) —— 共享界面层（令牌、时间线、审批、变更集、文件、Git）与 Web 客户端/回环网关交付记录（含未完成项清单）。
 - [M1 Inc 6 报告](m1-notes/inc6-report.md) —— Host 守护进程、Electron 主进程/preload 安全基线、HostSupervisor 与守护进程集成测试交付记录（Electron 运行时验证受限）。
 - [M1 收尾与退出评审准备报告](m1-notes/inc7-m1-exit-review.md) —— M1 完成标准逐项核对、会话导出/200 轮故障注入/浸泡冒烟证据、未解决阻塞项与退出建议。
+- [15 · M2 启动与增量计划](15-m2-kickoff.md) —— M2（多 Agent、worktree、工作流、插件）的增量顺序、继承的 M1 遗留验证项与当前进展。
 - [术语表](glossary.md)
 - [架构决策记录（ADR）](adr/) —— 已作出的决定及其背景。
 
