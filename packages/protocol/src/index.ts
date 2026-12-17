@@ -105,10 +105,20 @@ export interface AccessSubscribeMessage {
   fromSeq?: number
 }
 
+/** Subscribe to a terminal's output chunks (Inc 5/6 terminal panel). */
+export interface AccessTerminalSubscribeMessage {
+  kind: 'terminal_subscribe'
+  subscriptionId: string
+  terminalId: string
+  /** Replay terminal output chunks with seq > fromSeq; omit to receive only future chunks. */
+  fromSeq?: number
+}
+
 export type AccessClientMessage =
   | AccessHello
   | AccessRequest
   | AccessSubscribeMessage
+  | AccessTerminalSubscribeMessage
   | { kind: 'unsubscribe'; subscriptionId: string }
   | { kind: 'ping'; id: string }
 
@@ -117,6 +127,19 @@ export type AccessServerMessage =
   | AccessResponse
   | { kind: 'event'; subscriptionId: string; event: EventEnvelope }
   | { kind: 'subscribed'; subscriptionId: string; sessionId: string; lastSeq: number }
+  | {
+      kind: 'terminal_output'
+      subscriptionId: string
+      terminalId: string
+      seq: number
+      data: string
+    }
+  | {
+      kind: 'terminal_subscribed'
+      subscriptionId: string
+      terminalId: string
+      lastSeq: number
+    }
   | { kind: 'pong'; id: string }
   | { kind: 'protocol_error'; error: AccessError }
 

@@ -58,22 +58,45 @@ export interface AccessSubscription {
   unsubscribe(): void
 }
 
+export interface TerminalSubscribeOptions {
+  fromSeq?: number
+  subscriptionId?: string
+  onOutput?: (chunk: { seq: number; data: string }) => void
+  onSubscribed?: (info: { subscriptionId: string; terminalId: string; lastSeq: number }) => void
+}
+
+export interface AccessTerminalSubscription {
+  readonly subscriptionId: string
+  readonly terminalId: string
+  readonly lastSeq: number
+  readonly active: boolean
+  unsubscribe(): void
+}
+
 interface SubscribeWaiter {
-  resolve: (handle: AccessSubscription) => void
+  resolve: () => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
 }
 
 interface InternalSubscription {
+  kind: 'session' | 'terminal'
   subscriptionId: string
   sessionId: string
+  terminalId: string
   lastSeq: number
   active: boolean
   everAcked: boolean
   onEvent?: (event: EventEnvelope) => void
-  onSubscribed?: (info: { subscriptionId: string; sessionId: string; lastSeq: number }) => void
+  onOutput?: (chunk: { seq: number; data: string }) => void
+  onSubscribed?: (info: {
+    subscriptionId: string
+    sessionId: string
+    terminalId: string
+    lastSeq: number
+  }) => void
   waiters: SubscribeWaiter[]
-  handle: AccessSubscription
+  handle: AccessSubscription | AccessTerminalSubscription
 }
 
 interface PendingRequest {
@@ -297,15 +320,17 @@ export class AccessClient {
       this.subscriptions.delete(subscriptionId)
     }
     const sub = {
+      kind: 'session',
       subscriptionId,
       sessionId,
+      terminalId: '',
       lastSeq: options.fromSeq ?? 0,
       active: true,
       everAcked: false,
       waiters: [] as SubscribeWaiter[],
       ...(options.onEvent ? { onEvent: options.onEvent } : {}),
       ...(options.onSubscribed ? { onSubscribed: options.onSubscribed } : {}),
-    } as InternalSubscription
+    } as unknown as InternalSubscription
     const handle: AccessSubscription = {
       subscriptionId,
       sessionId,
@@ -332,12 +357,81 @@ export class AccessClient {
         }
         reject(new AccessClientError('timeout', `Subscription timed out: ${sessionId}`))
       }, this.options.requestTimeoutMs)
-      sub.waiters.push({ resolve, reject, timer })
+      sub.waiters.push({ resolve: () => resolve(handle), reject, timer })
       try {
         this.sendMessage({
           kind: 'subscribe',
           subscriptionId,
           sessionId,
+          ...(options.fromSeq !== undefined ? { fromSeq: options.fromSeq } : {}),
+        })
+      } catch (error) {
+        clearTimeout(timer)
+        sub.waiters = sub.waiters.filter((w) => w.timer !== timer)
+        sub.active = false
+        this.subscriptions.delete(subscriptionId)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+
+  async subscribeTerminal(
+    terminalId: string,
+    options: TerminalSubscribeOptions = {},
+  ): Promise<AccessTerminalSubscription> {
+    if (this._state !== 'connected' || !this.connection) {
+      throw new AccessClientError('not_connected', 'Access client is not connected')
+    }
+    const subscriptionId = options.subscriptionId ?? `sub-${++this.subscriptionCounter}`
+    const existing = this.subscriptions.get(subscriptionId)
+    if (existing) {
+      existing.active = false
+      this.subscriptions.delete(subscriptionId)
+    }
+    const sub = {
+      kind: 'terminal',
+      subscriptionId,
+      sessionId: '',
+      terminalId,
+      lastSeq: options.fromSeq ?? 0,
+      active: true,
+      everAcked: false,
+      waiters: [] as SubscribeWaiter[],
+      ...(options.onOutput ? { onOutput: options.onOutput } : {}),
+      ...(options.onSubscribed ? { onSubscribed: options.onSubscribed } : {}),
+    } as unknown as InternalSubscription
+    const handle: AccessTerminalSubscription = {
+      subscriptionId,
+      terminalId,
+      get lastSeq() {
+        return sub.lastSeq
+      },
+      get active() {
+        return sub.active
+      },
+      unsubscribe: () => {
+        this.unsubscribe(subscriptionId)
+      },
+    }
+    sub.handle = handle
+    this.subscriptions.set(subscriptionId, sub)
+
+    return new Promise<AccessTerminalSubscription>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const active = this.subscriptions.get(subscriptionId)
+        if (active === sub) {
+          sub.waiters = sub.waiters.filter((w) => w.timer !== timer)
+          sub.active = false
+          this.subscriptions.delete(subscriptionId)
+        }
+        reject(new AccessClientError('timeout', `Terminal subscription timed out: ${terminalId}`))
+      }, this.options.requestTimeoutMs)
+      sub.waiters.push({ resolve: () => resolve(handle), reject, timer })
+      try {
+        this.sendMessage({
+          kind: 'terminal_subscribe',
+          subscriptionId,
+          terminalId,
           ...(options.fromSeq !== undefined ? { fromSeq: options.fromSeq } : {}),
         })
       } catch (error) {
@@ -555,11 +649,37 @@ export class AccessClient {
         sub.everAcked = true
         for (const waiter of sub.waiters.splice(0)) {
           clearTimeout(waiter.timer)
-          waiter.resolve(sub.handle)
+          waiter.resolve()
         }
         sub.onSubscribed?.({
           subscriptionId: sub.subscriptionId,
           sessionId: sub.sessionId,
+          terminalId: sub.terminalId,
+          lastSeq: sub.lastSeq,
+        })
+        return
+      }
+      case 'terminal_output': {
+        const sub = this.subscriptions.get(message.subscriptionId)
+        if (!sub?.active || sub.kind !== 'terminal') return
+        if (message.seq <= sub.lastSeq) return
+        sub.lastSeq = message.seq
+        sub.onOutput?.({ seq: message.seq, data: message.data })
+        return
+      }
+      case 'terminal_subscribed': {
+        const sub = this.subscriptions.get(message.subscriptionId)
+        if (!sub) return
+        if (message.lastSeq > sub.lastSeq) sub.lastSeq = message.lastSeq
+        sub.everAcked = true
+        for (const waiter of sub.waiters.splice(0)) {
+          clearTimeout(waiter.timer)
+          waiter.resolve()
+        }
+        sub.onSubscribed?.({
+          subscriptionId: sub.subscriptionId,
+          sessionId: sub.sessionId,
+          terminalId: sub.terminalId,
           lastSeq: sub.lastSeq,
         })
         return
@@ -659,12 +779,21 @@ export class AccessClient {
     for (const sub of this.subscriptions.values()) {
       if (!sub.active) continue
       try {
-        this.sendMessage({
-          kind: 'subscribe',
-          subscriptionId: sub.subscriptionId,
-          sessionId: sub.sessionId,
-          fromSeq: sub.lastSeq,
-        })
+        if (sub.kind === 'terminal') {
+          this.sendMessage({
+            kind: 'terminal_subscribe',
+            subscriptionId: sub.subscriptionId,
+            terminalId: sub.terminalId,
+            fromSeq: sub.lastSeq,
+          })
+        } else {
+          this.sendMessage({
+            kind: 'subscribe',
+            subscriptionId: sub.subscriptionId,
+            sessionId: sub.sessionId,
+            fromSeq: sub.lastSeq,
+          })
+        }
       } catch {
         // connection dropped again; reconnect loop will resubscribe later
       }

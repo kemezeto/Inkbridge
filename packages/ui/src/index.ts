@@ -29,6 +29,7 @@ export {
 export { PermissionCard } from './PermissionCard.js'
 export { SessionList } from './SessionList.js'
 export { SessionTimeline } from './SessionTimeline.js'
+export { TerminalPanel } from './TerminalPanel.js'
 export type {
   TimelineAssistantItem,
   TimelineItem,
@@ -53,4 +54,5 @@ export type {
   GitStatusView,
   PermissionDecisionValue,
   SessionSummaryView,
+  TerminalInfoView,
 } from './types.js'

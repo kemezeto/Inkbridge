@@ -34,6 +34,13 @@ describe('TerminalService (PTY)', () => {
     expect(exit.exitCode).toBe(0)
     expect(output).toContain('hello-pty')
     expect(terminal.running).toBe(false)
+    expect(terminal.outputCursor).toBeGreaterThan(0)
+    const replay = terminal.readOutputAfter(0)
+    expect(replay.chunks.map((chunk) => chunk.data).join('')).toContain('hello-pty')
+    expect(replay.chunks.map((chunk) => chunk.seq)).toEqual(
+      replay.chunks.map((_, index) => index + 1),
+    )
+    expect(terminal.readOutputAfter(terminal.outputCursor).chunks).toEqual([])
     expect(service.list()).toHaveLength(1)
     expect(service.list()[0]).toMatchObject({ id: terminal.id, running: false })
     await service.disposeAll()

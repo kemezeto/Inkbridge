@@ -25,6 +25,15 @@ export type AccessMethodHandler = (
   context: AccessRequestContext,
 ) => unknown | Promise<unknown>
 
+export interface TerminalStreamSource {
+  exists(terminalId: string): boolean
+  cursor(terminalId: string): number
+  readAfter(
+    terminalId: string,
+    afterSeq: number,
+  ): { chunks: Array<{ seq: number; data: string }>; truncated: boolean }
+}
+
 export interface AccessServerOptions {
   /** Unix domain socket path (or Windows named pipe path). */
   socketPath: string
@@ -35,6 +44,8 @@ export interface AccessServerOptions {
   events: Pick<EventLog, 'readAfter' | 'lastSeq'>
   /** Optional session existence check for subscribe requests. */
   hasSession?: (sessionId: string) => boolean | Promise<boolean>
+  /** Optional terminal output source for terminal_subscribe requests. */
+  terminals?: TerminalStreamSource
   maxLineBytes?: number
   idempotencyCacheSize?: number
 }
@@ -48,6 +59,15 @@ interface Subscription {
   pumpRequested: boolean
 }
 
+interface TerminalSubscription {
+  subscriptionId: string
+  terminalId: string
+  lastSentSeq: number
+  acked: boolean
+  pumping: boolean
+  pumpRequested: boolean
+}
+
 interface Connection {
   id: string
   socket: net.Socket
@@ -55,6 +75,7 @@ interface Connection {
   authenticated: boolean
   clientInfo?: AccessClientInfo
   subscriptions: Map<string, Subscription>
+  terminalSubscriptions: Map<string, TerminalSubscription>
   idempotency: Map<string, Promise<unknown>>
   closed: boolean
 }
@@ -154,6 +175,17 @@ export class AccessServer {
     }
   }
 
+  /** Signals terminal subscribers that new output chunks are available for a terminal. */
+  notifyTerminalOutput(terminalId: string, _data?: string): void {
+    for (const conn of this.connections) {
+      if (!conn.authenticated || conn.closed) continue
+      for (const sub of conn.terminalSubscriptions.values()) {
+        if (sub.terminalId !== terminalId) continue
+        this.scheduleTerminalPump(conn, sub)
+      }
+    }
+  }
+
   /** Returns the number of authenticated active connections (diagnostics/tests). */
   connectionCount(): number {
     let count = 0
@@ -178,6 +210,7 @@ export class AccessServer {
       ),
       authenticated: false,
       subscriptions: new Map(),
+      terminalSubscriptions: new Map(),
       idempotency: new Map(),
       closed: false,
     }
@@ -197,6 +230,7 @@ export class AccessServer {
     if (conn.closed && !this.connections.has(conn)) return
     conn.closed = true
     conn.subscriptions.clear()
+    conn.terminalSubscriptions.clear()
     this.connections.delete(conn)
   }
 
@@ -267,9 +301,13 @@ export class AccessServer {
       case 'subscribe':
         void this.handleSubscribe(conn, message)
         break
+      case 'terminal_subscribe':
+        void this.handleTerminalSubscribe(conn, message)
+        break
       case 'unsubscribe':
         if (typeof message.subscriptionId === 'string') {
           conn.subscriptions.delete(message.subscriptionId)
+          conn.terminalSubscriptions.delete(message.subscriptionId)
         }
         break
       case 'ping':
@@ -451,6 +489,131 @@ export class AccessServer {
     sub.pumpRequested = true
     if (sub.pumping) return
     void this.pump(conn, sub)
+  }
+
+  private async handleTerminalSubscribe(
+    conn: Connection,
+    message: Record<string, unknown>,
+  ): Promise<void> {
+    const subscriptionId = message.subscriptionId
+    const terminalId = message.terminalId
+    if (
+      typeof subscriptionId !== 'string' ||
+      subscriptionId.length === 0 ||
+      typeof terminalId !== 'string' ||
+      terminalId.length === 0
+    ) {
+      this.sendProtocolError(
+        conn,
+        'invalid_subscribe',
+        'terminal_subscribe requires subscriptionId and terminalId',
+        false,
+        { subscriptionId },
+      )
+      return
+    }
+    const fromSeq = message.fromSeq
+    if (
+      fromSeq !== undefined &&
+      (typeof fromSeq !== 'number' || !Number.isInteger(fromSeq) || fromSeq < 0)
+    ) {
+      this.sendProtocolError(
+        conn,
+        'invalid_subscribe',
+        'fromSeq must be a non-negative integer',
+        false,
+        { subscriptionId },
+      )
+      return
+    }
+    const source = this.options.terminals
+    if (!source) {
+      this.sendProtocolError(
+        conn,
+        'terminals_unavailable',
+        'Terminal streaming is not available on this host',
+        false,
+        { subscriptionId },
+      )
+      return
+    }
+    if (!source.exists(terminalId)) {
+      this.sendProtocolError(
+        conn,
+        'terminal_not_found',
+        `Terminal not found: ${terminalId}`,
+        false,
+        {
+          subscriptionId,
+        },
+      )
+      return
+    }
+    if (conn.closed) return
+    conn.terminalSubscriptions.delete(subscriptionId)
+    const initialSeq = fromSeq !== undefined ? fromSeq : source.cursor(terminalId)
+    const subscription: TerminalSubscription = {
+      subscriptionId,
+      terminalId,
+      lastSentSeq: initialSeq,
+      acked: false,
+      pumping: false,
+      pumpRequested: true,
+    }
+    conn.terminalSubscriptions.set(subscriptionId, subscription)
+    this.scheduleTerminalPump(conn, subscription)
+  }
+
+  private scheduleTerminalPump(conn: Connection, sub: TerminalSubscription): void {
+    sub.pumpRequested = true
+    if (sub.pumping) return
+    void this.pumpTerminal(conn, sub)
+  }
+
+  private async pumpTerminal(conn: Connection, sub: TerminalSubscription): Promise<void> {
+    if (sub.pumping) return
+    sub.pumping = true
+    try {
+      while (sub.pumpRequested && !conn.closed) {
+        sub.pumpRequested = false
+        const source = this.options.terminals
+        if (!source || !source.exists(sub.terminalId)) break
+        for (;;) {
+          if (conn.closed) return
+          if (conn.terminalSubscriptions.get(sub.subscriptionId) !== sub) return
+          const result = source.readAfter(sub.terminalId, sub.lastSentSeq)
+          if (result.chunks.length === 0) break
+          for (const chunk of result.chunks) {
+            if (chunk.seq <= sub.lastSentSeq) continue
+            if (conn.closed) return
+            this.send(conn, {
+              kind: 'terminal_output',
+              subscriptionId: sub.subscriptionId,
+              terminalId: sub.terminalId,
+              seq: chunk.seq,
+              data: chunk.data,
+            })
+            sub.lastSentSeq = chunk.seq
+          }
+        }
+        if (!sub.acked && !conn.closed) {
+          sub.acked = true
+          this.send(conn, {
+            kind: 'terminal_subscribed',
+            subscriptionId: sub.subscriptionId,
+            terminalId: sub.terminalId,
+            lastSeq: sub.lastSentSeq,
+          })
+        }
+      }
+    } catch (error) {
+      if (!conn.closed) {
+        this.sendProtocolError(conn, 'subscription_failed', toAccessError(error).message)
+      }
+    } finally {
+      sub.pumping = false
+      if (sub.pumpRequested && !conn.closed) this.scheduleTerminalPump(conn, sub)
+    }
   }
 
   private async pump(conn: Connection, sub: Subscription): Promise<void> {

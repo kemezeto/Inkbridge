@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import '@xterm/xterm/css/xterm.css'
 import '@inkbridge/ui/tokens.css'
 import '@inkbridge/ui/styles.css'
 import './styles.css'

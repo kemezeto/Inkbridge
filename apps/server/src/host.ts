@@ -182,7 +182,12 @@ export class HeadlessHost {
       },
     })
     const commandRunner = new CommandRunner({ workspaceRoot: options.workspaceRoot })
-    const terminals = new TerminalService({ defaultCwd: options.workspaceRoot })
+    const terminals = new TerminalService({
+      defaultCwd: options.workspaceRoot,
+      onTerminalData: (terminalId) => {
+        accessHolder.server?.notifyTerminalOutput(terminalId)
+      },
+    })
     const git = new WorkspaceGitService(options.workspaceRoot)
     const changeSetIds = new Map<string, string>()
 
@@ -324,6 +329,19 @@ export class HeadlessHost {
       serverInfo: { name: 'inkbridge-host', version: '0.0.0' },
       events: this.store,
       hasSession: async (sessionId) => (await this.store.getSession(sessionId)) !== null,
+      terminals: {
+        exists: (terminalId) => this.terminals.get(terminalId) !== undefined,
+        cursor: (terminalId) => {
+          const session = this.terminals.get(terminalId)
+          if (!session) throw new Error(`Unknown terminal: ${terminalId}`)
+          return session.outputCursor
+        },
+        readAfter: (terminalId, afterSeq) => {
+          const session = this.terminals.get(terminalId)
+          if (!session) return { chunks: [], truncated: false }
+          return session.readOutputAfter(afterSeq)
+        },
+      },
     })
     this.registerAccessMethods(server)
     await server.listen()
@@ -536,6 +554,104 @@ export class HeadlessHost {
         return this.git.commit(message, {
           ...(sessionId !== undefined ? { sessionId } : {}),
         })
+      })
+      .registerMethod('terminal.list', async () => this.terminals.list())
+      .registerMethod('terminal.create', async (params) => {
+        const obj = params === undefined ? {} : asObject(params)
+        const colsRaw = obj.cols
+        const rowsRaw = obj.rows
+        if (
+          colsRaw !== undefined &&
+          (typeof colsRaw !== 'number' ||
+            !Number.isInteger(colsRaw) ||
+            colsRaw < 20 ||
+            colsRaw > 500)
+        ) {
+          throw new AccessMethodError(
+            'invalid_params',
+            'cols must be an integer between 20 and 500',
+          )
+        }
+        if (
+          rowsRaw !== undefined &&
+          (typeof rowsRaw !== 'number' ||
+            !Number.isInteger(rowsRaw) ||
+            rowsRaw < 5 ||
+            rowsRaw > 300)
+        ) {
+          throw new AccessMethodError('invalid_params', 'rows must be an integer between 5 and 300')
+        }
+        const cwdParam = optionalString(obj, 'cwd')
+        let cwd = this.workspaceRoot
+        if (cwdParam !== undefined) {
+          try {
+            cwd = this.files.resolve(cwdParam).real
+          } catch (error) {
+            throw new AccessMethodError(
+              'invalid_params',
+              error instanceof Error ? error.message : String(error),
+            )
+          }
+        }
+        const session = this.terminals.create({
+          cwd,
+          ...(colsRaw !== undefined ? { cols: colsRaw as number } : {}),
+          ...(rowsRaw !== undefined ? { rows: rowsRaw as number } : {}),
+        })
+        return { terminal: session.info(), lastSeq: session.outputCursor }
+      })
+      .registerMethod('terminal.write', async (params) => {
+        const obj = asObject(params)
+        const terminalId = requireString(obj, 'terminalId')
+        const data = obj.data
+        if (typeof data !== 'string') {
+          throw new AccessMethodError('invalid_params', 'Missing or invalid "data"')
+        }
+        const session = this.terminals.get(terminalId)
+        if (!session)
+          throw new AccessMethodError('terminal_not_found', `Unknown terminal: ${terminalId}`)
+        session.write(data)
+        return {}
+      })
+      .registerMethod('terminal.resize', async (params) => {
+        const obj = asObject(params)
+        const terminalId = requireString(obj, 'terminalId')
+        const cols = obj.cols
+        const rows = obj.rows
+        if (typeof cols !== 'number' || !Number.isInteger(cols) || cols < 20 || cols > 500) {
+          throw new AccessMethodError(
+            'invalid_params',
+            'cols must be an integer between 20 and 500',
+          )
+        }
+        if (typeof rows !== 'number' || !Number.isInteger(rows) || rows < 5 || rows > 300) {
+          throw new AccessMethodError('invalid_params', 'rows must be an integer between 5 and 300')
+        }
+        const session = this.terminals.get(terminalId)
+        if (!session)
+          throw new AccessMethodError('terminal_not_found', `Unknown terminal: ${terminalId}`)
+        session.resize(cols, rows)
+        return {}
+      })
+      .registerMethod('terminal.close', async (params) => {
+        const obj = asObject(params)
+        const terminalId = requireString(obj, 'terminalId')
+        return { closed: this.terminals.remove(terminalId) }
+      })
+      .registerMethod('terminal.output', async (params) => {
+        const obj = asObject(params)
+        const terminalId = requireString(obj, 'terminalId')
+        const afterSeq = optionalNumber(obj, 'afterSeq') ?? 0
+        const session = this.terminals.get(terminalId)
+        if (!session)
+          throw new AccessMethodError('terminal_not_found', `Unknown terminal: ${terminalId}`)
+        const result = session.readOutputAfter(afterSeq)
+        return {
+          chunks: result.chunks,
+          truncated: result.truncated,
+          cursor: session.outputCursor,
+          running: session.running,
+        }
       })
       .registerMethod('workspace.files.list', async (params) => {
         const obj = params === undefined ? {} : asObject(params)

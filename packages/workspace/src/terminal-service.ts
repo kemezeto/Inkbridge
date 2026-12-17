@@ -36,6 +36,18 @@ export interface TerminalServiceOptions {
   shellArgs?: string[]
   env?: Record<string, string>
   scrollbackLimitBytes?: number
+  /** Called for every PTY output chunk (used to wake access-layer terminal subscriptions). */
+  onTerminalData?: (terminalId: string, data: string) => void
+}
+
+export interface TerminalOutputChunk {
+  seq: number
+  data: string
+}
+
+export interface TerminalOutputReadResult {
+  chunks: TerminalOutputChunk[]
+  truncated: boolean
 }
 
 function definedProcessEnv(): Record<string, string> {
@@ -65,6 +77,9 @@ export class TerminalSession {
   private readonly exitListeners = new Set<(info: TerminalExitInfo) => void>()
   private readonly shellListeners = new Set<(event: ShellIntegrationEvent) => void>()
   private readonly parser: ShellIntegrationParser
+  private outputSeq = 0
+  private readonly outputChunks: TerminalOutputChunk[] = []
+  private readonly maxOutputChunks = 1000
   private exitInfo: TerminalExitInfo | null = null
   private readonly exitPromise: Promise<TerminalExitInfo>
   private resolveExit!: (info: TerminalExitInfo) => void
@@ -108,6 +123,9 @@ export class TerminalSession {
       if (this.scrollback.length > this.scrollbackLimit) {
         this.scrollback = this.scrollback.slice(-this.scrollbackLimit)
       }
+      this.outputSeq += 1
+      this.outputChunks.push({ seq: this.outputSeq, data })
+      if (this.outputChunks.length > this.maxOutputChunks) this.outputChunks.shift()
       this.parser.feed(data)
       for (const listener of this.dataListeners) listener(data)
     })
@@ -121,6 +139,19 @@ export class TerminalSession {
 
   get running(): boolean {
     return this.exitInfo === null
+  }
+
+  /** Sequence number of the most recent output chunk (0 when nothing has been emitted). */
+  get outputCursor(): number {
+    return this.outputSeq
+  }
+
+  /** Returns retained output chunks with seq > afterSeq (oldest retained chunks may be missing). */
+  readOutputAfter(afterSeq: number): TerminalOutputReadResult {
+    const oldest = this.outputChunks[0]?.seq ?? this.outputSeq + 1
+    const truncated = afterSeq < oldest - 1 && this.outputChunks.length > 0
+    const chunks = this.outputChunks.filter((chunk) => chunk.seq > afterSeq)
+    return { chunks, truncated }
   }
 
   get exit(): TerminalExitInfo | null {
@@ -246,11 +277,23 @@ export class TerminalService {
         options.scrollbackLimitBytes ?? this.options.scrollbackLimitBytes ?? 1024 * 1024,
     })
     this.sessions.set(id, session)
+    if (this.options.onTerminalData) {
+      const callback = this.options.onTerminalData
+      session.onData((data) => callback(id, data))
+    }
     return session
   }
 
   get(id: string): TerminalSession | undefined {
     return this.sessions.get(id)
+  }
+
+  remove(id: string): boolean {
+    const session = this.sessions.get(id)
+    if (!session) return false
+    this.sessions.delete(id)
+    session.dispose()
+    return true
   }
 
   list(): TerminalInfo[] {

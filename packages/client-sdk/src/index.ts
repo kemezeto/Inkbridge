@@ -9,8 +9,10 @@ export type {
   AccessClientOptions,
   AccessClientState,
   AccessSubscription,
+  AccessTerminalSubscription,
   RequestOptions,
   SubscribeOptions,
+  TerminalSubscribeOptions,
 } from './client.js'
 export { AccessClient, AccessClientError } from './client.js'
 export type { WebSocketFactory, WebSocketLike } from './websocket-transport.js'

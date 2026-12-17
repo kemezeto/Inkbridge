@@ -18,11 +18,13 @@ import {
   SessionStateBadge,
   type SessionSummaryView,
   SessionTimeline,
+  type TerminalInfoView,
+  TerminalPanel,
 } from '@inkbridge/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createHostClient, fetchClientConfig } from './api'
 
-type PanelTab = 'changes' | 'files' | 'git'
+type PanelTab = 'changes' | 'files' | 'git' | 'terminal'
 type BootState = 'loading' | 'ready' | 'error'
 
 interface SessionDetail {
@@ -453,6 +455,7 @@ export function App() {
                 ['changes', '变更集'],
                 ['files', '文件'],
                 ['git', 'Git'],
+                ['terminal', '终端'],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -491,7 +494,7 @@ export function App() {
                 onOpenFile={(path) => void openFile(path)}
                 onUp={() => void refreshFiles(parentDir)}
               />
-            ) : (
+            ) : panelTab === 'git' ? (
               <GitPanel
                 status={gitStatus}
                 busy={panelBusy}
@@ -521,6 +524,42 @@ export function App() {
                       : Promise.resolve(),
                   )
                 }
+              />
+            ) : (
+              <TerminalPanel
+                onList={async () => {
+                  const client = clientRef.current
+                  if (!client) return []
+                  return client.request<TerminalInfoView[]>('terminal.list')
+                }}
+                onCreate={async (cols, rows) => {
+                  const client = clientRef.current
+                  if (!client) throw new Error('未连接 Host')
+                  return client.request('terminal.create', { cols, rows })
+                }}
+                onWrite={(terminalId, data) => {
+                  const client = clientRef.current
+                  if (!client) return
+                  return client.request('terminal.write', { terminalId, data })
+                }}
+                onResize={(terminalId, cols, rows) => {
+                  const client = clientRef.current
+                  if (!client) return
+                  return client.request('terminal.resize', { terminalId, cols, rows })
+                }}
+                onClose={(terminalId) => {
+                  const client = clientRef.current
+                  if (!client) return Promise.resolve()
+                  return client.request('terminal.close', { terminalId })
+                }}
+                onSubscribe={(terminalId, options) => {
+                  const client = clientRef.current
+                  if (!client) throw new Error('未连接 Host')
+                  return client.subscribeTerminal(terminalId, {
+                    ...(options.fromSeq !== undefined ? { fromSeq: options.fromSeq } : {}),
+                    onOutput: options.onOutput,
+                  })
+                }}
               />
             )
           ) : (

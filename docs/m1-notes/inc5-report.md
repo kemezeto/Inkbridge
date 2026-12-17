@@ -96,3 +96,17 @@
 - [11 · 核心特色与体验准则](../11-core-experience.md)
 - [ADR-0007 界面技术栈](../adr/0007-ui-stack.md)
 - [M1 Inc 4 报告](inc4-report.md)
+
+## 6. 后续补记：终端面板接入（2026-12-17）
+
+为补齐 Inc 5 的主要功能缺口，已追加实现 **xterm.js 终端面板与终端输出流式订阅**：
+
+- **协议** (`packages/protocol`)：新增 `terminal_subscribe` 客户端消息与 `terminal_output` / `terminal_subscribed` 服务端消息。
+- **工作区** (`packages/workspace`)：`TerminalSession` 增加递增输出块日志（`outputCursor`、`readOutputAfter(afterSeq)`，保留最近 1,000 块并标记截断）；`TerminalService` 支持 `onTerminalData` 唤醒与 `remove(id)`。
+- **访问层** (`packages/access`)：`AccessServer` 支持终端流订阅（`terminals` 源注入、按 `lastSeq` 批量 pump、无重复、`terminal_subscribed` 确认、`unsubscribe` 同时清理会话/终端订阅、连接清理）与 `notifyTerminalOutput`。
+- **客户端 SDK** (`packages/client-sdk`)：新增 `subscribeTerminal(terminalId, { fromSeq?, onOutput, onSubscribed })`，支持断线重连后按 `lastSeq` 重新订阅并补齐；`unsubscribe` 通用。
+- **Host** (`apps/server`)：注册 `terminal.list/create/write/resize/close/output` 访问方法；`TerminalService.onTerminalData` 转发到 `AccessServer.notifyTerminalOutput`；`terminal.create` 校验列/行数与工作区 cwd。
+- **界面** (`packages/ui` / `apps/web`)：新增 `TerminalPanel`（xterm.js + FitAddon、终端标签、新建/关闭、订阅输出写入、输入转发、尺寸同步、ResizeObserver/窗口 resize 自适应），Web 上下文面板新增「终端」标签并与客户端回调接线；安装 `@xterm/xterm`、`@xterm/addon-fit`（MIT）。
+- **测试**：`terminal-service.test.ts` 校验输出游标/回放/截断；`tests/integration/terminal-access.test.ts` 覆盖终端创建、流式输出、写入输入、resize、退订、关闭与不存在终端拒绝；`TerminalPanel.test.tsx`（jsdom + mock xterm）覆盖新建/订阅/关闭流程。
+- **结果**：`pnpm verify` exit 0；单元 22 文件/76 测试、集成 6 文件/14 测试、契约 19 测试通过；Web 构建产物 JS 477.12 KB（**gzip 138.29 KB**，仍低于 250 KB gzip 预算）、CSS 15.43 KB（gzip 3.51 KB）。
+- **仍未完成**（Inc 5 其余缺口不变）：真实浏览器 E2E 与体验探针、CodeMirror 6 文件/diff 查看、列表虚拟化、Radix/Tailwind/Lucide 接入、正式设计走查与可用性测试。

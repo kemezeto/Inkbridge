@@ -38,6 +38,19 @@ export interface FileEntryView {
   size?: number
 }
 
+export interface TerminalInfoView {
+  id: string
+  pid: number
+  command: string
+  args: string[]
+  cwd: string
+  cols: number
+  rows: number
+  startedAt: number
+  running: boolean
+  title?: string
+}
+
 export interface GitStatusView {
   branch: string | null
   files: Array<{ index: string; worktree: string; path: string }>

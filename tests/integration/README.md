@@ -9,3 +9,4 @@
 - `access.test.ts`：本地套接字权限与握手令牌、请求分发与幂等键、多客户端订阅一致性与取消订阅、断线期间 10,000 事件重连补齐（客户端 SDK 自动重连）、无 TCP 监听检查。
 - `web-gateway.test.ts`：回环 Web 网关静态托管、CSP 与安全响应头、`/client-config.json`、路径穿越与非法 Host 校验、WebSocketTransport 经网关的握手/请求/订阅。
 - `host-daemon.test.ts`：真实 `serve` 守护进程生命周期（Web/网关/会话、SIGKILL 后同目录重启保留数据、父 stdin 关闭触发优雅退出）。
+- `terminal-access.test.ts`：终端访问方法（list/create/write/resize/close/output）与终端输出订阅流、退订与错误处理。
