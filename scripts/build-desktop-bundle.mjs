@@ -70,100 +70,135 @@ await build({
   logLevel: 'warning',
 })
 
-// Copy the native node-pty runtime for the current platform next to the server bundle so Node
-// resolves the external `node-pty` import from resources/server/node_modules.
+// Stage the native node-pty runtime next to the bundled server.
 const requireFromWorkspace = createRequire(path.join(repoRoot, 'packages/workspace/package.json'))
 const nodePtyEntry = fs.realpathSync(requireFromWorkspace.resolve('node-pty'))
 const nodePtyRoot = path.resolve(path.dirname(nodePtyEntry), '..')
-const nodePtyDest = path.join(resourcesDir, 'server/node_modules/node-pty')
-fs.mkdirSync(path.dirname(nodePtyDest), { recursive: true })
-const copyInto = (relative) => {
-  const source = path.join(nodePtyRoot, relative)
-  if (!fs.existsSync(source)) return
-  const destination = path.join(nodePtyDest, relative)
-  fs.mkdirSync(path.dirname(destination), { recursive: true })
-  fs.cpSync(source, destination, { recursive: true, preserveTimestamps: true })
-}
-for (const entry of [
-  'package.json',
-  'LICENSE',
-  'binding.gyp',
-  'lib',
-  'src',
-  'deps',
-  'third_party',
-  'scripts',
-]) {
-  copyInto(entry)
-}
 
-// node-gyp needs node-addon-api headers while compiling.
-const nodeAddonApiSource = path.join(path.dirname(nodePtyRoot), 'node-addon-api')
-if (fs.existsSync(nodeAddonApiSource)) {
-  fs.cpSync(
-    fs.realpathSync(nodeAddonApiSource),
-    path.join(nodePtyDest, 'node_modules/node-addon-api'),
-    { recursive: true, preserveTimestamps: true },
-  )
-}
-
-// Rebuild node-pty against the Electron binary's Node ABI: the packaged Host runs with
-// ELECTRON_RUN_AS_NODE=1, whose native module ABI differs from the system Node 24 ABI.
-const requireFromDesktop = createRequire(path.join(repoRoot, 'apps/desktop/package.json'))
-const electronPackage = requireFromDesktop('electron/package.json')
-const electronVersion = electronPackage.version
-const { rebuild } = await import('@electron/rebuild')
-await rebuild({
-  buildPath: path.join(resourcesDir, 'server'),
-  electronVersion,
-  onlyModules: ['node-pty'],
-  force: true,
-  buildFromSource: true,
-})
-const ptyNode = path.join(nodePtyDest, 'build/Release/pty.node')
-if (!fs.existsSync(ptyNode)) {
-  console.error(`node-pty rebuild did not produce ${ptyNode}`)
-  process.exit(1)
-}
-// node-pty is bundled into server/main.mjs; place its native artifacts where the bundled
-// loader resolves them relative to main.mjs (<server>/build/Release and prebuilds/<platform-arch>).
-const nativeReleaseDest = path.join(resourcesDir, 'server/build/Release')
-fs.mkdirSync(nativeReleaseDest, { recursive: true })
-for (const entry of fs.readdirSync(path.join(nodePtyDest, 'build/Release'))) {
-  const source = path.join(nodePtyDest, 'build/Release', entry)
-  if (fs.statSync(source).isFile()) {
-    fs.copyFileSync(source, path.join(nativeReleaseDest, entry))
+if (process.platform === 'win32') {
+  // Windows: use node-pty's N-API prebuilds (ABI-stable across Node/Electron) and copy the
+  // companion worker/helper scripts that node-pty loads via __dirname at runtime.
+  const prebuildSource = path.join(nodePtyRoot, `prebuilds/win32-${process.arch}`)
+  if (!fs.existsSync(prebuildSource)) {
+    console.error(`Missing node-pty prebuilds for win32-${process.arch}: ${prebuildSource}`)
+    process.exit(1)
   }
-}
-const nativePrebuildSource = path.join(nodePtyDest, `prebuilds/${process.platform}-${process.arch}`)
-if (fs.existsSync(nativePrebuildSource)) {
-  const nativePrebuildDest = path.join(
-    resourcesDir,
-    `server/prebuilds/${process.platform}-${process.arch}`,
+  const prebuildDest = path.join(resourcesDir, `server/prebuilds/win32-${process.arch}`)
+  fs.mkdirSync(path.dirname(prebuildDest), { recursive: true })
+  fs.cpSync(prebuildSource, prebuildDest, { recursive: true, preserveTimestamps: true })
+  fs.mkdirSync(path.join(resourcesDir, 'server/worker'), { recursive: true })
+  fs.cpSync(path.join(nodePtyRoot, 'lib/worker'), path.join(resourcesDir, 'server/worker'), {
+    recursive: true,
+    preserveTimestamps: true,
+  })
+  fs.mkdirSync(path.join(resourcesDir, 'server/shared'), { recursive: true })
+  fs.copyFileSync(
+    path.join(nodePtyRoot, 'lib/shared/conout.js'),
+    path.join(resourcesDir, 'server/shared/conout.js'),
   )
-  fs.mkdirSync(nativePrebuildDest, { recursive: true })
-  for (const entry of fs.readdirSync(nativePrebuildSource)) {
-    const source = path.join(nativePrebuildSource, entry)
+  fs.copyFileSync(
+    path.join(nodePtyRoot, 'lib/conpty_console_list_agent.js'),
+    path.join(resourcesDir, 'server/conpty_console_list_agent.js'),
+  )
+  fs.copyFileSync(
+    path.join(nodePtyRoot, 'lib/utils.js'),
+    path.join(resourcesDir, 'server/utils.js'),
+  )
+  fs.rmSync(path.join(resourcesDir, 'server/package.json'), { force: true })
+} else {
+  const nodePtyDest = path.join(resourcesDir, 'server/node_modules/node-pty')
+  fs.mkdirSync(path.dirname(nodePtyDest), { recursive: true })
+  const copyInto = (relative) => {
+    const source = path.join(nodePtyRoot, relative)
+    if (!fs.existsSync(source)) return
+    const destination = path.join(nodePtyDest, relative)
+    fs.mkdirSync(path.dirname(destination), { recursive: true })
+    fs.cpSync(source, destination, { recursive: true, preserveTimestamps: true })
+  }
+  for (const entry of [
+    'package.json',
+    'LICENSE',
+    'binding.gyp',
+    'lib',
+    'src',
+    'deps',
+    'third_party',
+    'scripts',
+  ]) {
+    copyInto(entry)
+  }
+
+  // node-gyp needs node-addon-api headers while compiling.
+  const nodeAddonApiSource = path.join(path.dirname(nodePtyRoot), 'node-addon-api')
+  if (fs.existsSync(nodeAddonApiSource)) {
+    fs.cpSync(
+      fs.realpathSync(nodeAddonApiSource),
+      path.join(nodePtyDest, 'node_modules/node-addon-api'),
+      { recursive: true, preserveTimestamps: true },
+    )
+  }
+
+  // Rebuild node-pty against the Electron binary's Node ABI: the packaged Host runs with
+  // ELECTRON_RUN_AS_NODE=1, whose native module ABI differs from the system Node 24 ABI.
+  const requireFromDesktop = createRequire(path.join(repoRoot, 'apps/desktop/package.json'))
+  const electronPackage = requireFromDesktop('electron/package.json')
+  const electronVersion = electronPackage.version
+  const { rebuild } = await import('@electron/rebuild')
+  await rebuild({
+    buildPath: path.join(resourcesDir, 'server'),
+    electronVersion,
+    onlyModules: ['node-pty'],
+    force: true,
+    buildFromSource: true,
+  })
+  const ptyNode = path.join(nodePtyDest, 'build/Release/pty.node')
+  if (!fs.existsSync(ptyNode)) {
+    console.error(`node-pty rebuild did not produce ${ptyNode}`)
+    process.exit(1)
+  }
+  // node-pty is bundled into server/main.mjs; place its native artifacts where the bundled
+  // loader resolves them relative to main.mjs (<server>/build/Release and prebuilds/<platform-arch>).
+  const nativeReleaseDest = path.join(resourcesDir, 'server/build/Release')
+  fs.mkdirSync(nativeReleaseDest, { recursive: true })
+  for (const entry of fs.readdirSync(path.join(nodePtyDest, 'build/Release'))) {
+    const source = path.join(nodePtyDest, 'build/Release', entry)
     if (fs.statSync(source).isFile()) {
-      fs.copyFileSync(source, path.join(nativePrebuildDest, entry))
+      fs.copyFileSync(source, path.join(nativeReleaseDest, entry))
     }
   }
-}
-for (const helper of [
-  path.join(nativeReleaseDest, 'spawn-helper'),
-  path.join(resourcesDir, `server/prebuilds/${process.platform}-${process.arch}/spawn-helper`),
-]) {
-  if (fs.existsSync(helper)) {
-    try {
-      fs.chmodSync(helper, fs.statSync(helper).mode | 0o111)
-    } catch {
-      // ignore chmod errors on platforms without executable bits
+  const nativePrebuildSource = path.join(
+    nodePtyDest,
+    `prebuilds/${process.platform}-${process.arch}`,
+  )
+  if (fs.existsSync(nativePrebuildSource)) {
+    const nativePrebuildDest = path.join(
+      resourcesDir,
+      `server/prebuilds/${process.platform}-${process.arch}`,
+    )
+    fs.mkdirSync(nativePrebuildDest, { recursive: true })
+    for (const entry of fs.readdirSync(nativePrebuildSource)) {
+      const source = path.join(nativePrebuildSource, entry)
+      if (fs.statSync(source).isFile()) {
+        fs.copyFileSync(source, path.join(nativePrebuildDest, entry))
+      }
     }
   }
+  for (const helper of [
+    path.join(nativeReleaseDest, 'spawn-helper'),
+    path.join(resourcesDir, `server/prebuilds/${process.platform}-${process.arch}/spawn-helper`),
+  ]) {
+    if (fs.existsSync(helper)) {
+      try {
+        fs.chmodSync(helper, fs.statSync(helper).mode | 0o111)
+      } catch {
+        // ignore chmod errors on platforms without executable bits
+      }
+    }
+  }
+  // Drop the temporary package metadata/node_modules tree used for electron-rebuild.
+  fs.rmSync(path.join(resourcesDir, 'server/node_modules'), { recursive: true, force: true })
+  fs.rmSync(path.join(resourcesDir, 'server/package.json'), { force: true })
 }
-// Drop the temporary package metadata/node_modules tree used for electron-rebuild.
-fs.rmSync(path.join(resourcesDir, 'server/node_modules'), { recursive: true, force: true })
-fs.rmSync(path.join(resourcesDir, 'server/package.json'), { force: true })
 
 const serverStat = fs.statSync(path.join(resourcesDir, 'server/main.mjs'))
 const agentStat = fs.statSync(path.join(resourcesDir, 'testkit/acp-test-agent.mjs'))

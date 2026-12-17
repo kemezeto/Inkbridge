@@ -129,5 +129,41 @@ jobs:
             apps/desktop/release/Inkbridge-*.deb
           if-no-files-found: error
 
+  package-windows:
+    name: package-windows
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install dependencies (including Electron binary)
+        run: pnpm install --frozen-lockfile --allow-build electron
+      - run: pnpm build
+      - run: node scripts/build-desktop-bundle.mjs
+      - name: Build Windows installers (nsis + zip)
+        run: pnpm --filter @inkbridge/desktop exec electron-builder --win --publish never
+      - name: Inspect Windows artifacts and bundled Host
+        shell: pwsh
+        run: |
+          Get-ChildItem apps/desktop/release
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & apps/desktop/release/win-unpacked/Inkbridge.exe apps/desktop/release/win-unpacked/resources/server/main.mjs --info
+          Remove-Item Env:ELECTRON_RUN_AS_NODE
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: inkbridge-windows-installers
+          path: |
+            apps/desktop/release/Inkbridge-*.exe
+            apps/desktop/release/Inkbridge-*.zip
+          if-no-files-found: error
+
   # TODO(Inc 5/6): add full Web E2E, Electron E2E matrix, coverage summary and build/packaging smoke.
   # TODO(Inc 1): enforce benchmark regression gate (baseline stored from M1 reference machine).
