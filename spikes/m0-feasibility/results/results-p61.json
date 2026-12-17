@@ -1,0 +1,65 @@
+{
+  "ik": {
+    "complete": true,
+    "transcriptHash": "79bbaca141ddc6fa",
+    "handshakeUs": {
+      "p50us": 607.2,
+      "p95us": 843,
+      "p99us": 975
+    }
+  },
+  "xxpsk0": {
+    "complete": true,
+    "transcriptHash": "a5d38375d2e39365",
+    "sas": "a5 d3 83 75 d2 e3",
+    "handshakeUs": {
+      "p50us": 581.8,
+      "p95us": 817.3,
+      "p99us": 933.1
+    }
+  },
+  "security": {
+    "tamperRejected": true,
+    "replayRejected": true,
+    "wrongKeyRejected": true,
+    "tamperThrows": true
+  },
+  "cipher": [
+    {
+      "size": 300,
+      "messages": 20000,
+      "p50us": 8,
+      "p95us": 16,
+      "p99us": 21.5,
+      "maxUs": 509.3,
+      "throughputMBps": 32.5
+    },
+    {
+      "size": 4096,
+      "messages": 5000,
+      "p50us": 14.2,
+      "p95us": 26.8,
+      "p99us": 39.1,
+      "maxUs": 1942.4,
+      "throughputMBps": 244.9
+    },
+    {
+      "size": 16384,
+      "messages": 3000,
+      "p50us": 39,
+      "p95us": 53.1,
+      "p99us": 90.6,
+      "maxUs": 1640.7,
+      "throughputMBps": 373.6
+    },
+    {
+      "size": 61439,
+      "messages": 2000,
+      "p50us": 127.7,
+      "p95us": 163.9,
+      "p99us": 375,
+      "maxUs": 1589.1,
+      "throughputMBps": 445
+    }
+  ]
+}

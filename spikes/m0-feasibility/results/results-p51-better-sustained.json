@@ -1,0 +1,22 @@
+{
+  "engine": "better",
+  "mode": "sustained",
+  "sqlite": "3.54.1",
+  "rateTarget": 1000,
+  "durationS": 60,
+  "sent": 60001,
+  "acked": 60001,
+  "elapsedMs": 60031,
+  "ackMs": {
+    "p50": 0.486,
+    "p95": 1.508,
+    "p99": 2.44,
+    "max": 10.462
+  },
+  "verify": {
+    "c": 60001,
+    "mn": 1,
+    "mx": 60001,
+    "d": 60001
+  }
+}

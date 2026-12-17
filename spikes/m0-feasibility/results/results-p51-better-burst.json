@@ -1,0 +1,22 @@
+{
+  "engine": "better",
+  "mode": "burst",
+  "sqlite": "3.54.1",
+  "rateTarget": 1000,
+  "durationS": 20,
+  "sent": 19840,
+  "acked": 19840,
+  "elapsedMs": 20004,
+  "ackMs": {
+    "p50": 1.385,
+    "p95": 2.235,
+    "p99": 3.778,
+    "max": 5.631
+  },
+  "verify": {
+    "c": 19840,
+    "mn": 1,
+    "mx": 19840,
+    "d": 19840
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "lan": {
+    "promptRttMs": {
+      "p50": 0.17,
+      "p95": 0.26
+    },
+    "terminalStream": {
+      "chunksSent": 5300,
+      "acks": 5300,
+      "bad": 0,
+      "sentMB": 20.67,
+      "sentMs": 10109,
+      "doneMs": 10109,
+      "achievedMBps": 2.04
+    },
+    "reconnect": {
+      "handshakeMs": 7.3,
+      "catchupMs": 75.2,
+      "totalMs": 82.4,
+      "events": 10000,
+      "maxContig": 20000,
+      "to": 20000,
+      "payloadMB": 3.01
+    }
+  },
+  "wan": {
+    "profile": {
+      "rttMs": 50,
+      "rateMbps": 10
+    },
+    "promptRttMs": {
+      "p50": 50.6,
+      "p95": 50.98
+    },
+    "reconnect": {
+      "handshakeMs": 55.4,
+      "catchupMs": 2660.1,
+      "totalMs": 2715.5,
+      "events": 10000,
+      "maxContig": 30000,
+      "to": 30000
+    }
+  }
+}

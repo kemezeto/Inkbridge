@@ -1,0 +1,10 @@
+{
+  "engine": "better",
+  "rounds": 200,
+  "roundsWithKill": 200,
+  "totalAckedEvents": 11398,
+  "truncatedTailTests": 20,
+  "truncatedTailOk": 20,
+  "failures": [],
+  "pass": true
+}

@@ -1,0 +1,31 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nightly-skeleton:
+    name: nightly (skeleton — placeholders until later increments)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Inc 0 skeleton placeholders (see docs/14-m1-kickoff.md section 5.2 / 6):
+      # TODO(Inc 1+): benchmark suite + interaction probes on fixed-spec runner, 8h soak, fault injection,
+      #               disk-fault tests, fuzz/property tests (M2+). Replace placeholders with real suites.
+      - run: pnpm test:perf
+      - run: pnpm test:chaos
+      - run: pnpm test:soak

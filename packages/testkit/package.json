@@ -1,0 +1,25 @@
+{
+  "name": "@inkbridge/testkit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic test fixtures (Mock Agent, ACP test agent, repo fixtures, probes). Dev/test only.",
+  "dependencies": {
+    "@agentclientprotocol/sdk": "^2.15.0",
+    "@inkbridge/core": "workspace:*",
+    "@inkbridge/protocol": "workspace:*"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

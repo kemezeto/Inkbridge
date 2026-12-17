@@ -1,0 +1,22 @@
+{
+  "name": "@inkbridge/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Electron desktop shell with embedded Host. M1 Inc 0 skeleton (no Host process or UI yet).",
+  "main": "./dist/main.js",
+  "dependencies": {
+    "@inkbridge/client-sdk": "workspace:*",
+    "@inkbridge/protocol": "workspace:*",
+    "@inkbridge/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "electron .",
+    "start": "electron ."
+  }
+}

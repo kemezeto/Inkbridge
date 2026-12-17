@@ -1,0 +1,51 @@
+{
+  "relay": {
+    "port": 34001,
+    "stats": {
+      "frames": 1584,
+      "bytes": 8611957,
+      "plaintextLeakHits": 0,
+      "tunnelsCreated": 202,
+      "activePairs": 0
+    },
+    "capturedFrames": 1,
+    "capturedSampleHex": [
+      "56ede55d26c353f19f9cddb9a98c7e1ce260a67d791942f8140efefb938a73049226bdffd631bd3ecf172969b11e83bb9764d65537fca43eefa3c29a1abcb0d7"
+    ],
+    "capturedHasSecret": false,
+    "scanLeakHits": 0
+  },
+  "correctness": {
+    "secretEchoOk": true
+  },
+  "latency": {
+    "directNoiseRttMs": {
+      "p50": 0.087,
+      "p95": 0.221
+    },
+    "relayNoiseRttMs": {
+      "p50": 0.149,
+      "p95": 0.379
+    },
+    "relayOverheadMs": {
+      "p50": 0.055,
+      "p95": 0.197
+    }
+  },
+  "throughput": {
+    "MB": 8,
+    "chunks": 140,
+    "bulkMs": 75,
+    "MBps": 107.2,
+    "receivedBytes": 8388608,
+    "cpuUserMs": 78,
+    "cpuSysMs": 16
+  },
+  "concurrentTunnels": {
+    "requested": 100,
+    "success": 100,
+    "totalMs": 364,
+    "perTunnelMs": 3.6
+  },
+  "processRssMB": 103.5
+}

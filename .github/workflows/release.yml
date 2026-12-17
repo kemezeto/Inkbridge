@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v0.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: build release artifacts (draft)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      # TODO(M2+ per ADR-0011): build desktop installers (Linux/macOS/Windows), headless server package/container,
+      # web assets, checksums, SBOM (CycloneDX/SPDX), Sigstore/cosign signing + provenance attestation,
+      # OS code signing when available, release gate checklist, and draft GitHub release.
+      - name: Release pipeline placeholder
+        run: echo "Release pipeline skeleton (Inc 0). Signing/SBOM/artifacts arrive in M2+ per ADR-0011."

@@ -1,0 +1,44 @@
+{
+  "name": "inkbridge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local-first, agent-agnostic AI coding agent workbench (M1 Inc 0 skeleton).",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "turbo run dev --filter=@inkbridge/server --filter=@inkbridge/web",
+    "dev:desktop": "pnpm --filter @inkbridge/desktop dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format:check": "biome format .",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "check:dco": "node scripts/dco-check.mjs",
+    "test:unit": "vitest run packages apps",
+    "test:integration": "pnpm build && vitest run tests/integration --passWithNoTests",
+    "test:contract": "pnpm build && vitest run tests/contract --passWithNoTests",
+    "test:e2e": "playwright test --pass-with-no-tests",
+    "test:e2e:web": "playwright test --project=web --pass-with-no-tests",
+    "test:e2e:electron": "playwright test --project=electron --pass-with-no-tests",
+    "test:perf": "node scripts/not-implemented.mjs test:perf",
+    "test:perf:storage": "node tests/perf/storage-bench.mjs",
+    "test:soak": "node scripts/not-implemented.mjs test:soak",
+    "test:chaos": "node scripts/not-implemented.mjs test:chaos",
+    "verify": "pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm check:licenses && pnpm test:unit && pnpm test:integration && pnpm test:contract && pnpm build",
+    "test:perf:terminal": "node tests/perf/terminal-bench.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^24.19.5",
+    "@vitest/coverage-v8": "^4.1.12",
+    "turbo": "^2.11.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

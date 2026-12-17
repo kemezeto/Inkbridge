@@ -1,0 +1,40 @@
+{
+  "corpus": {
+    "files": 50000,
+    "avgBytes": 2623,
+    "totalMB": 131.1,
+    "genMs": 3103
+  },
+  "search": {
+    "buildMs": 38834,
+    "indexSizeMB": 544.4,
+    "queries": 100,
+    "hits": 100,
+    "queryMs": {
+      "p50": 0.61,
+      "p95": 2.13,
+      "p99": 9.72,
+      "max": 9.72
+    },
+    "cjkQueryMs": {
+      "p50": 0.01,
+      "p95": 0.06
+    }
+  },
+  "objectStore": {
+    "puts": 2000,
+    "uniqueHashes": 1715,
+    "dedupeRatio": 0.142,
+    "writeMs": 2671,
+    "putsPerSec": 749,
+    "readMs": 48,
+    "readMB": 18.3,
+    "gc": {
+      "before": 1765,
+      "referenced": 1715,
+      "kept": 1715,
+      "deleted": 50,
+      "refOk": true
+    }
+  }
+}

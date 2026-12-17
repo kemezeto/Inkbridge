@@ -1,0 +1,76 @@
+{
+  "activeWritesTotal": 2655,
+  "checks": [
+    {
+      "backup": 0,
+      "sizeMB": 0.03,
+      "backupMs": 4,
+      "rows": 285,
+      "minBackupSeq": 285,
+      "manifestOk": true,
+      "integrityOk": true,
+      "contentOk": true,
+      "contiguous": true,
+      "ok": true
+    },
+    {
+      "backup": 1,
+      "sizeMB": 0.08,
+      "backupMs": 4,
+      "rows": 830,
+      "minBackupSeq": 830,
+      "manifestOk": true,
+      "integrityOk": true,
+      "contentOk": true,
+      "contiguous": true,
+      "ok": true
+    },
+    {
+      "backup": 2,
+      "sizeMB": 0.13,
+      "backupMs": 4,
+      "rows": 1380,
+      "minBackupSeq": 1380,
+      "manifestOk": true,
+      "integrityOk": true,
+      "contentOk": true,
+      "contiguous": true,
+      "ok": true
+    },
+    {
+      "backup": 3,
+      "sizeMB": 0.17,
+      "backupMs": 13,
+      "rows": 1915,
+      "minBackupSeq": 1910,
+      "manifestOk": true,
+      "integrityOk": true,
+      "contentOk": true,
+      "contiguous": true,
+      "ok": true
+    },
+    {
+      "backup": 4,
+      "sizeMB": 0.22,
+      "backupMs": 6,
+      "rows": 2425,
+      "minBackupSeq": 2425,
+      "manifestOk": true,
+      "integrityOk": true,
+      "contentOk": true,
+      "contiguous": true,
+      "ok": true
+    }
+  ],
+  "allBackupsOk": true,
+  "tamperedDetected": true,
+  "restoreOk": true,
+  "restore": {
+    "backupRows": 2425,
+    "afterContinue": {
+      "c": 2426,
+      "mn": 1,
+      "mx": 2426
+    }
+  }
+}

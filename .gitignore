@@ -1,0 +1,28 @@
+# dependencies
+node_modules/
+
+# build outputs
+dist/
+*.tsbuildinfo
+.turbo/
+
+# tests & reports
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# local env & OS
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# runtime data (if created inside the repo during experiments)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# spikes: never install or build inside archived prototypes
+spikes/**/node_modules/

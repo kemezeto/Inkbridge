@@ -1,0 +1,10 @@
+{
+  "engine": "nodesqlite",
+  "rounds": 50,
+  "roundsWithKill": 50,
+  "totalAckedEvents": 2688,
+  "truncatedTailTests": 5,
+  "truncatedTailOk": 5,
+  "failures": [],
+  "pass": true
+}

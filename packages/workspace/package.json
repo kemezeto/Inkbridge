@@ -1,0 +1,26 @@
+{
+  "name": "@inkbridge/workspace",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Workspace services: files and change sets, terminal PTY, Git, shell integration, command runs (M1 Inc 3).",
+  "dependencies": {
+    "@inkbridge/core": "workspace:*",
+    "@inkbridge/protocol": "workspace:*",
+    "diff": "^9.0.0",
+    "node-pty": "^1.1.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

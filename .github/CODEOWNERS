@@ -1,0 +1,15 @@
+# TODO(publish): replace placeholder owner with real maintainers/teams before making the repo public.
+# Default owner for everything in the repo.
+* @inkbridge-maintainers
+
+# Security-sensitive paths require owner review (docs/adr/0011-governance-and-engineering.md).
+/.github/workflows/ @inkbridge-maintainers
+/SECURITY.md @inkbridge-maintainers
+/CODE_OF_CONDUCT.md @inkbridge-maintainers
+
+/packages/access/ @inkbridge-maintainers
+/packages/agent-runtime/ @inkbridge-maintainers
+/packages/core/ @inkbridge-maintainers
+/packages/storage/ @inkbridge-maintainers
+/packages/adapters/ @inkbridge-maintainers
+/apps/desktop/ @inkbridge-maintainers

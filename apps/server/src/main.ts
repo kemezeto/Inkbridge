@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+// Headless Host entrypoint / minimal CLI (M1 Inc 2).
+// Usage:
+//   inkbridge-server --version | --info
+//   inkbridge-server run-prompt --cwd <dir> --agent-command <cmd> [--agent-arg <arg>]...
+//       --prompt <text> [--data-dir <dir>] [--allow-asks] [--agent-env KEY=VALUE]...
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { ACCESS_PACKAGE } from '@inkbridge/access'
+import { ADAPTER_ACP_PACKAGE } from '@inkbridge/adapter-acp'
+import { AGENT_RUNTIME_PACKAGE } from '@inkbridge/agent-runtime'
+import { CORE_PACKAGE } from '@inkbridge/core'
+import { PROTOCOL_VERSION } from '@inkbridge/protocol'
+import { STORAGE_PACKAGE } from '@inkbridge/storage'
+import { WORKSPACE_PACKAGE } from '@inkbridge/workspace'
+import { HeadlessHost } from './host.js'
+
+function printVersion(): void {
+  console.log(`inkbridge-server 0.0.0 (protocol v${PROTOCOL_VERSION})`)
+}
+
+function printInfo(): void {
+  console.log(
+    JSON.stringify(
+      {
+        name: 'inkbridge-server',
+        version: '0.0.0',
+        stage: 'inc-2-headless-acp',
+        protocolVersion: PROTOCOL_VERSION,
+        packages: [
+          CORE_PACKAGE,
+          STORAGE_PACKAGE,
+          AGENT_RUNTIME_PACKAGE,
+          WORKSPACE_PACKAGE,
+          ACCESS_PACKAGE,
+          ADAPTER_ACP_PACKAGE,
+        ],
+      },
+      null,
+      2,
+    ),
+  )
+}
+
+function printUsage(): void {
+  console.log(`Inkbridge headless host (M1 Inc 2)
+
+Usage:
+  inkbridge-server --version | --info | --help
+  inkbridge-server run-prompt --cwd <dir> --agent-command <cmd> [--agent-arg <arg>]...
+      --prompt <text> [--data-dir <dir>] [--allow-asks] [--agent-env KEY=VALUE]...
+
+Options for run-prompt:
+  --cwd <dir>               Workspace root / agent working directory (default: current directory)
+  --agent-command <cmd>     ACP agent executable (stdio JSON-RPC)
+  --agent-arg <arg>         Agent argument (repeatable)
+  --agent-env <K=V>         Extra environment variable for the agent (repeatable)
+  --prompt <text>           Prompt sent to the ACP agent
+  --data-dir <dir>          Host data directory (default: temporary directory)
+  --allow-asks              Auto-allow permission requests that require approval
+                            (default: auto-reject them; never used by the GUI/remote clients)`)
+}
+
+interface ParsedArgs {
+  flags: Map<string, string[]>
+  booleans: Set<string>
+}
+
+function parseFlags(argv: string[]): ParsedArgs {
+  const flags = new Map<string, string[]>()
+  const booleans = new Set<string>()
+  const valueFlags = new Set([
+    '--cwd',
+    '--agent-command',
+    '--agent-arg',
+    '--agent-env',
+    '--prompt',
+    '--data-dir',
+  ])
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === undefined) break
+    if (arg === '--allow-asks') {
+      booleans.add(arg)
+      continue
+    }
+    if (valueFlags.has(arg)) {
+      const value = argv[i + 1]
+      if (value === undefined) throw new Error(`Missing value for ${arg}`)
+      const list = flags.get(arg) ?? []
+      list.push(value)
+      flags.set(arg, list)
+      i += 1
+      continue
+    }
+    throw new Error(`Unknown argument: ${arg}`)
+  }
+  return { flags, booleans }
+}
+
+async function runPrompt(argv: string[]): Promise<number> {
+  const { flags, booleans } = parseFlags(argv)
+  const cwd = path.resolve(flags.get('--cwd')?.[0] ?? process.cwd())
+  const agentCommand = flags.get('--agent-command')?.[0]
+  const prompt = flags.get('--prompt')?.[0]
+  if (!agentCommand || prompt === undefined) {
+    console.error('run-prompt requires --agent-command and --prompt (see --help)')
+    return 1
+  }
+  const agentArgs = flags.get('--agent-arg') ?? []
+  const env: Record<string, string> = {}
+  for (const entry of flags.get('--agent-env') ?? []) {
+    const eq = entry.indexOf('=')
+    if (eq <= 0) throw new Error(`Invalid --agent-env "${entry}", expected KEY=VALUE`)
+    env[entry.slice(0, eq)] = entry.slice(eq + 1)
+  }
+  const providedDataDir = flags.get('--data-dir')?.[0]
+  const dataDir = providedDataDir
+    ? path.resolve(providedDataDir)
+    : fs.mkdtempSync(path.join(os.tmpdir(), 'inkbridge-cli-'))
+
+  const host = await HeadlessHost.open({
+    dataDir,
+    workspaceRoot: cwd,
+    agent: { command: agentCommand, args: agentArgs, env },
+    autoDecideAsk: booleans.has('--allow-asks') ? 'allow_once' : 'reject_once',
+  })
+  try {
+    const started = await host.startSession({ title: 'cli-session', cwd })
+    const result = await host.prompt(started.record.id, prompt)
+    const events = await host.store.readAll(started.record.id)
+    const session = await host.getSession(started.record.id)
+    const output = {
+      sessionId: session.id,
+      state: session.state,
+      stopReason: result.stopReason,
+      eventCount: events.length,
+      events: events.map((event) => ({
+        seq: event.seq,
+        type: event.type,
+        payload: event.payload,
+      })),
+    }
+    console.log(JSON.stringify(output, null, 2))
+    await host.endSession(started.record.id, 'cli_done')
+    return 0
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    return 1
+  } finally {
+    await host.close()
+    if (!providedDataDir) fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+}
+
+async function main(): Promise<number> {
+  const args = process.argv.slice(2)
+  if (args.includes('--version')) {
+    printVersion()
+    return 0
+  }
+  if (args.includes('--info')) {
+    printInfo()
+    return 0
+  }
+  if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+    printUsage()
+    return 0
+  }
+  if (args[0] === 'run-prompt') {
+    return runPrompt(args.slice(1))
+  }
+  console.error(`Unknown command: ${args[0] ?? ''} (see --help)`)
+  return 1
+}
+
+const exitCode = await main()
+process.exitCode = exitCode

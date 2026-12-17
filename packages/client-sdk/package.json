@@ -1,0 +1,23 @@
+{
+  "name": "@inkbridge/client-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Client-side connection, subscription, incremental cache and reconnect logic (browser-safe, no Node builtins).",
+  "dependencies": {
+    "@inkbridge/protocol": "workspace:*"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

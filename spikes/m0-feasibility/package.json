@@ -1,0 +1,21 @@
+{
+  "name": "inkbridge-m0-feasibility-spikes",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway M0 feasibility prototypes for D5 (storage) and D6 (remote crypto/transport). Not product code.",
+  "scripts": {
+    "p5-1": "node p5_1_bench.mjs better 1000 60 sustained",
+    "p5-2": "node p5_2_crash.mjs better 200",
+    "p5-4": "node p5_4_search_obj.mjs 50000 2500",
+    "p5-5": "node p5_5_backup.mjs",
+    "p6-1": "node p6_1_noise.mjs",
+    "p6-2": "node p6_2_relay.mjs",
+    "p6-3": "node p6_3_weak.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "ws": "^8.18.0",
+    "libsodium-wrappers-sumo": "^0.7.15",
+    "noise-handshake": "^4.2.1"
+  }
+}

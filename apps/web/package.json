@@ -1,0 +1,26 @@
+{
+  "name": "@inkbridge/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Web / PWA client entrypoint. M1 Inc 0 skeleton.",
+  "dependencies": {
+    "@inkbridge/client-sdk": "workspace:*",
+    "@inkbridge/protocol": "workspace:*",
+    "@inkbridge/ui": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "vite": "^7.3.8"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "vite preview"
+  }
+}
