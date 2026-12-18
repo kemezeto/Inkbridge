@@ -71,7 +71,8 @@ Options:
   --cwd <dir>               Workspace root / agent working directory (default: current directory)
   --agent-command <cmd>     ACP agent executable (stdio JSON-RPC)
   --adapter <id>            Adapter preset: claude-agent-acp | codex-acp | opencode | acp
-                            (with --agent-command, uses that executable as a path override)
+                            (repeatable for serve to configure multiple agents;
+                            with --agent-command, uses that executable as a path override)
   --agent-arg <arg>         Agent argument (repeatable, appended after preset args)
   --agent-env <K=V>         Extra environment variable for the agent (repeatable)
   --prompt <text>           Prompt sent to the ACP agent
@@ -137,17 +138,43 @@ function parseAgentEnv(flags: Map<string, string[]>): Record<string, string> {
   return env
 }
 
+type CliAgentLaunch = { command: string; args: string[]; env: Record<string, string> }
+
 function resolveCliAgent(
   flags: Map<string, string[]>,
   commandLabel: string,
 ): {
-  agent: { command: string; args: string[]; env: Record<string, string> }
+  agent: CliAgentLaunch
+  agents?: Record<string, CliAgentLaunch>
   adapterId?: string
 } {
-  const adapterId = flags.get('--adapter')?.[0]
+  const adapterIds = flags.get('--adapter') ?? []
   const agentCommand = flags.get('--agent-command')?.[0]
   const extraArgs = flags.get('--agent-arg') ?? []
   const env = parseAgentEnv(flags)
+  if (adapterIds.length > 1) {
+    if (agentCommand || extraArgs.length > 0 || Object.keys(env).length > 0) {
+      throw new Error(
+        '--agent-command/--agent-arg/--agent-env are only supported with a single --adapter',
+      )
+    }
+    const agents: Record<string, CliAgentLaunch> = {}
+    for (const adapterId of adapterIds) {
+      const resolved = resolveAdapterLaunch(adapterId)
+      if (agents[resolved.preset.id]) {
+        throw new Error(`Duplicate --adapter preset: ${resolved.preset.id}`)
+      }
+      agents[resolved.preset.id] = {
+        command: resolved.command,
+        args: [...resolved.args],
+        env: {},
+      }
+    }
+    const firstId = Object.keys(agents)[0]
+    if (!firstId) throw new Error('No adapters configured')
+    return { agent: agents[firstId] as CliAgentLaunch, agents, adapterId: firstId }
+  }
+  const adapterId = adapterIds[0]
   if (adapterId) {
     const resolved = resolveAdapterLaunch(
       adapterId,
@@ -215,6 +242,7 @@ async function runPrompt(argv: string[]): Promise<number> {
     dataDir,
     workspaceRoot: cwd,
     agent: resolvedAgent.agent,
+    ...(resolvedAgent.agents ? { agents: resolvedAgent.agents } : {}),
     ...(resolvedAgent.adapterId ? { agentId: resolvedAgent.adapterId } : {}),
     autoDecideAsk: booleans.has('--allow-asks') ? 'allow_once' : 'reject_once',
   })
@@ -312,6 +340,7 @@ async function runServe(argv: string[]): Promise<number> {
     socketPath,
     ...(authToken !== undefined ? { authToken } : {}),
     agent: resolvedAgent.agent,
+    ...(resolvedAgent.agents ? { agents: resolvedAgent.agents } : {}),
     ...(resolvedAgent.adapterId ? { agentId: resolvedAgent.adapterId } : {}),
     ...(webStatic !== undefined ? { webStaticDir: path.resolve(webStatic) } : {}),
     ...(webPort !== undefined ? { webPort } : {}),

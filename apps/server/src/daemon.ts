@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { PermissionDecision, PermissionPolicy } from '@inkbridge/core'
 import { PROTOCOL_VERSION } from '@inkbridge/protocol'
-import { HeadlessHost, type HeadlessHostOptions } from './host.js'
+import { type AgentLaunchOptions, HeadlessHost, type HeadlessHostOptions } from './host.js'
 import type { WebGatewayInfo } from './web-gateway.js'
 
 export interface HostDaemonOptions {
@@ -9,7 +9,8 @@ export interface HostDaemonOptions {
   workspaceRoot: string
   socketPath?: string
   authToken?: string
-  agent: { command: string; args?: string[]; env?: Record<string, string> }
+  agent: AgentLaunchOptions
+  agents?: Record<string, AgentLaunchOptions>
   policy?: Omit<Partial<PermissionPolicy>, 'workspaceRoot'>
   sensitivePaths?: string[]
   workspaceId?: string
@@ -60,6 +61,7 @@ export class HostDaemon {
       dataDir: options.dataDir,
       workspaceRoot: options.workspaceRoot,
       agent: options.agent,
+      ...(options.agents ? { agents: options.agents } : {}),
       ...(options.policy ? { policy: options.policy } : {}),
       ...(options.sensitivePaths ? { sensitivePaths: options.sensitivePaths } : {}),
       ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),

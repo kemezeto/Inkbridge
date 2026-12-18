@@ -12,13 +12,22 @@ import type { Actor, EventEnvelope, SessionState } from '@inkbridge/protocol'
 import { AcpAgentClient } from './acp-client.js'
 import type { AcpClientBridge, AcpPermissionInput, AgentCapabilitiesView } from './types.js'
 
+export interface AgentLaunchConfig {
+  command: string
+  args?: string[]
+  env?: Record<string, string>
+}
+
 export interface AcpSessionRunnerOptions {
   engine: SessionEngine
   broker: PermissionBroker
   workspaceRoot: string
-  command: string
+  /** Default agent launch (used when resolveAgent is absent or returns undefined). */
+  command?: string
   args?: string[]
   env?: Record<string, string>
+  /** Per-session agent resolver for multi-agent hosts (keyed by session agentId). */
+  resolveAgent?: (agentId: string) => AgentLaunchConfig | undefined
   clientInfo?: { name: string; version: string }
   /** Reads persisted session events (used to recover agent metadata on reattach). */
   readEvents: (sessionId: string) => Promise<EventEnvelope[]>
@@ -83,7 +92,7 @@ export class AcpSessionRunner {
 
     let client: AcpAgentClient | undefined
     try {
-      client = await this.createAgentClient(hostSessionId, cwd)
+      client = await this.createAgentClient(hostSessionId, cwd, input.agentId)
       const acpSessionId = await client.createSession(cwd)
       if (!client.capabilities) throw new Error('ACP client initialized without capabilities')
       const entry: SessionEntry = {
@@ -215,7 +224,22 @@ export class AcpSessionRunner {
     )
   }
 
-  private async createAgentClient(hostSessionId: string, cwd: string): Promise<AcpAgentClient> {
+  private async createAgentClient(
+    hostSessionId: string,
+    cwd: string,
+    agentId: string,
+  ): Promise<AcpAgentClient> {
+    const configured = this.options.resolveAgent?.(agentId)
+    const launch: AgentLaunchConfig | undefined =
+      configured ??
+      (this.options.command
+        ? {
+            command: this.options.command,
+            ...(this.options.args ? { args: this.options.args } : {}),
+            ...(this.options.env ? { env: this.options.env } : {}),
+          }
+        : undefined)
+    if (!launch) throw new Error(`No agent launch configuration for agent: ${agentId}`)
     const bridge = await this.options.bridgeFactory?.({
       hostSessionId,
       cwd,
@@ -225,9 +249,9 @@ export class AcpSessionRunner {
     return AcpAgentClient.start({
       sessionId: hostSessionId,
       cwd,
-      command: this.options.command,
-      ...(this.options.args ? { args: this.options.args } : {}),
-      ...(this.options.env ? { env: this.options.env } : {}),
+      command: launch.command,
+      ...(launch.args ? { args: launch.args } : {}),
+      ...(launch.env ? { env: launch.env } : {}),
       ...(this.options.clientInfo ? { clientInfo: this.options.clientInfo } : {}),
       ...(bridge ? { bridge } : {}),
       emitEvents: (drafts) => this.emitAgentEvents(hostSessionId, drafts),
@@ -267,7 +291,7 @@ export class AcpSessionRunner {
     }
     let client: AcpAgentClient | undefined
     try {
-      client = await this.createAgentClient(hostSessionId, cwd)
+      client = await this.createAgentClient(hostSessionId, cwd, session.agentId)
       const capabilities = client.capabilities
       if (!capabilities) throw new Error('ACP client initialized without capabilities')
       if (capabilities.sessionResume) {

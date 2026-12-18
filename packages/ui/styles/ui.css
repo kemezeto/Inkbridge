@@ -633,3 +633,24 @@ input:focus-visible {
   border-radius: 0;
   max-height: 360px;
 }
+
+.ib-sidebar-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--ib-space-2);
+  padding: var(--ib-space-2) var(--ib-space-3);
+  border-bottom: 1px solid var(--ib-border);
+  font-size: var(--ib-text-xs);
+  color: var(--ib-text-muted);
+}
+
+.ib-sidebar-agent select {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--ib-border);
+  border-radius: var(--ib-radius-sm);
+  background: var(--ib-surface-raised);
+  color: var(--ib-text);
+  font: inherit;
+}

@@ -7,12 +7,19 @@ export function SessionList({
   creating = false,
   onSelect,
   onCreate,
+  agents = [],
+  selectedAgentId,
+  onSelectAgent,
 }: {
   sessions: SessionSummaryView[]
   activeSessionId?: string | null
   creating?: boolean
   onSelect?: (sessionId: string) => void
   onCreate?: () => void
+  /** Configured Host agent/adapter ids; selector is shown when more than one is available. */
+  agents?: string[]
+  selectedAgentId?: string | null
+  onSelectAgent?: (agentId: string) => void
 }) {
   return (
     <nav className="ib-sidebar" aria-label="会话列表">
@@ -29,6 +36,23 @@ export function SessionList({
           </button>
         ) : null}
       </div>
+      {agents.length > 1 ? (
+        <div className="ib-sidebar-agent">
+          <label htmlFor="ib-agent-select">Agent</label>
+          <select
+            id="ib-agent-select"
+            aria-label="选择 Agent"
+            value={selectedAgentId ?? agents[0]}
+            onChange={(event) => onSelectAgent?.(event.target.value)}
+          >
+            {agents.map((agentId) => (
+              <option key={agentId} value={agentId}>
+                {agentId}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
       {sessions.length === 0 ? (
         <EmptyState title="还没有会话" hint="点击“新建会话”开始。" />
       ) : (

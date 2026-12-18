@@ -45,6 +45,8 @@ export function App() {
   const [connectionState, setConnectionState] = useState<AccessClientState>('disconnected')
   const [error, setError] = useState<string | null>(null)
   const [sessions, setSessions] = useState<SessionSummaryView[]>([])
+  const [availableAgents, setAvailableAgents] = useState<string[]>([])
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [activeSession, setActiveSession] = useState<SessionSummaryView | null>(null)
   const [events, setEvents] = useState<EventEnvelope[]>([])
@@ -232,6 +234,17 @@ export function App() {
         const list = await client.request<SessionSummaryView[]>('session.list')
         if (cancelled) return
         setSessions(list)
+        try {
+          const agentList = await client.request<{ agents: string[]; defaultAgentId?: string }>(
+            'agent.list',
+          )
+          if (!cancelled) {
+            setAvailableAgents(agentList.agents)
+            setSelectedAgentId(agentList.defaultAgentId ?? agentList.agents[0] ?? null)
+          }
+        } catch {
+          // older/custom Hosts may not implement agent.list
+        }
         if (list[0]) void selectSession(list[0].id)
       } catch (err) {
         if (!cancelled) {
@@ -257,6 +270,7 @@ export function App() {
     try {
       const started = await client.request<{ session: SessionSummaryView }>('session.start', {
         title: '新会话',
+        ...(selectedAgentId ? { agentId: selectedAgentId } : {}),
       })
       await refreshSessions()
       await selectSession(started.session.id)
@@ -396,6 +410,9 @@ export function App() {
           creating={creating}
           onSelect={(id) => void selectSession(id)}
           onCreate={() => void createSession()}
+          agents={availableAgents}
+          selectedAgentId={selectedAgentId}
+          onSelectAgent={(agentId) => setSelectedAgentId(agentId)}
         />
         <main className="ib-main">
           <div className="ib-session-header">

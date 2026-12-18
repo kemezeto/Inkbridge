@@ -140,6 +140,22 @@ describe('ChangeSetPanel', () => {
 })
 
 describe('FilePanel, GitPanel, SessionList', () => {
+  it('shows an agent selector for multi-agent hosts and reports selection', () => {
+    const onSelectAgent = vi.fn()
+    render(
+      <SessionList
+        sessions={[]}
+        agents={['alpha', 'beta']}
+        selectedAgentId="alpha"
+        onSelectAgent={onSelectAgent}
+      />,
+    )
+    const select = screen.getByLabelText('选择 Agent') as HTMLSelectElement
+    expect(select.value).toBe('alpha')
+    fireEvent.change(select, { target: { value: 'beta' } })
+    expect(onSelectAgent).toHaveBeenCalledWith('beta')
+  })
+
   it('renders file entries and invokes handlers', async () => {
     const onOpenDir = vi.fn()
     const onOpenFile = vi.fn()

@@ -35,10 +35,18 @@ import { exportSessionBundle, type SessionExportResult } from './export.js'
 import { WebGateway, type WebGatewayInfo } from './web-gateway.js'
 import { createWorkspaceBridge } from './workspace-bridge.js'
 
+export interface AgentLaunchOptions {
+  command: string
+  args?: string[]
+  env?: Record<string, string>
+}
+
 export interface HeadlessHostOptions {
   dataDir: string
   workspaceRoot: string
-  agent: { command: string; args?: string[]; env?: Record<string, string> }
+  agent: AgentLaunchOptions
+  /** Additional named agents/adapters selectable via session.start `agentId` (M2 multi-agent). */
+  agents?: Record<string, AgentLaunchOptions>
   /** Policy overrides; workspaceRoot is always the host workspace root. */
   policy?: Omit<Partial<PermissionPolicy>, 'workspaceRoot'>
   sensitivePaths?: string[]
@@ -234,6 +242,14 @@ export class HeadlessHost {
         })
       })
 
+    const configuredAgents = options.agents
+    const resolveAgent = configuredAgents
+      ? (agentId: string): AgentLaunchOptions | undefined =>
+          configuredAgents[agentId] ??
+          (agentId === (options.agentId ?? Object.keys(configuredAgents)[0])
+            ? options.agent
+            : undefined)
+      : undefined
     const runner = new AcpSessionRunner({
       engine,
       broker,
@@ -241,6 +257,7 @@ export class HeadlessHost {
       command: options.agent.command,
       ...(options.agent.args ? { args: options.agent.args } : {}),
       ...(options.agent.env ? { env: options.agent.env } : {}),
+      ...(resolveAgent ? { resolveAgent } : {}),
       ...(options.clientInfo ? { clientInfo: options.clientInfo } : {}),
       readEvents: (sessionId) => store.readAll(sessionId),
       bridgeFactory,
@@ -262,10 +279,28 @@ export class HeadlessHost {
     })
   }
 
-  startSession(input: { title?: string; cwd?: string } = {}): Promise<StartedSession> {
+  /** Ids of agents configured on this Host (used by agent.list / UI selection). */
+  listAgentIds(): string[] {
+    if (this.options.agents && Object.keys(this.options.agents).length > 0) {
+      return Object.keys(this.options.agents)
+    }
+    return [this.options.agentId ?? 'acp-agent']
+  }
+
+  defaultAgentId(): string {
+    return this.options.agentId ?? this.listAgentIds()[0] ?? 'acp-agent'
+  }
+
+  startSession(
+    input: { title?: string; cwd?: string; agentId?: string } = {},
+  ): Promise<StartedSession> {
+    const agentId = input.agentId ?? this.defaultAgentId()
+    if (this.options.agents && !this.options.agents[agentId]) {
+      throw new Error(`Unknown agent: ${agentId}`)
+    }
     return this.runner.startSession({
       workspaceId: this.options.workspaceId ?? 'default',
-      agentId: this.options.agentId ?? 'acp-agent',
+      agentId,
       ...(input.title !== undefined ? { title: input.title } : {}),
       ...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
     })
@@ -437,6 +472,12 @@ export class HeadlessHost {
         version: '0.0.0',
         protocolVersion: PROTOCOL_VERSION,
         workspaceRoot: this.workspaceRoot,
+        defaultAgentId: this.defaultAgentId(),
+        agents: this.listAgentIds(),
+      }))
+      .registerMethod('agent.list', async () => ({
+        agents: this.listAgentIds(),
+        defaultAgentId: this.defaultAgentId(),
       }))
       .registerMethod('session.list', async () => this.store.listSessions())
       .registerMethod('session.get', async (params) => {
@@ -458,10 +499,20 @@ export class HeadlessHost {
         const obj = params === undefined ? {} : asObject(params)
         const title = optionalString(obj, 'title')
         const cwd = optionalString(obj, 'cwd')
-        const started = await this.startSession({
-          ...(title !== undefined ? { title } : {}),
-          ...(cwd !== undefined ? { cwd } : {}),
-        })
+        const agentId = optionalString(obj, 'agentId')
+        let started: StartedSession
+        try {
+          started = await this.startSession({
+            ...(title !== undefined ? { title } : {}),
+            ...(cwd !== undefined ? { cwd } : {}),
+            ...(agentId !== undefined ? { agentId } : {}),
+          })
+        } catch (error) {
+          if (error instanceof Error && error.message.startsWith('Unknown agent:')) {
+            throw new AccessMethodError('invalid_params', error.message)
+          }
+          throw error
+        }
         return {
           session: started.record,
           capabilities: started.capabilities,

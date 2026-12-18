@@ -12,6 +12,7 @@
 - `terminal-access.test.ts`：终端访问方法（list/create/write/resize/close/output）与终端输出订阅流、退订与错误处理。
 - `session-export.test.ts`：会话导出开放目录包（manifest 校验和、events JSONL、session/changeSet 元数据、对象）、独立解析校验、篡改检测与 CLI 导出。
 - `storage-fault.test.ts`：故障注入驱动模拟 EIO/ENOSPC（INSERT/COMMIT 失败）→ 回滚、seq 不消耗、数据不变、解除后可恢复。
+- `multi-agent.test.ts`：多 Agent Host 配置（按 agentId 启动/未知 id 校验/Access API `agent.list`/`session.start`、重启后按持久化 agentId 重附着）。
 - `adapter-cli.test.ts`（POSIX）：`inkbridge-server adapters --json` 发现探测、`run-prompt --adapter` 启动测试代理与 `agentId` 记录、`--agent-command` 覆盖、缺失/未知适配器错误提示。
 - `acp-transcript.test.ts`：经录制代理生成 ACP JSONL 转录，再用回放 Agent 离线重放（基础对话与 Agent 发起权限请求），校验事件序列/`seq`/最终消息一致。
 - `storage-disk-fault.test.ts`：真实文件系统故障——`ulimit -f`（RLIMIT_FSIZE，忽略 SIGXFSZ）触发写入 EFBIG/ENOSPC 后的完整性与恢复；非 root 环境的只读目录测试。

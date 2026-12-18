@@ -75,7 +75,13 @@
   # 记录转录供离线回放契约：
   node packages/testkit/dist/acp-record-proxy.js --out claude.jsonl --agent claude-agent-acp -- claude-agent-acp
   ```
-- **仍待 Inc 1 后续**：真实 Claude Agent 冒烟执行与录制夹具入库；Web/桌面端适配器选择 UI、认证流程 UI 与多 Agent 并排视图；Codex/OpenCode 适配器（Inc 2/3）。
+- **多 Agent Host 基础（同日补充）**：
+  - `HeadlessHostOptions.agents` 支持命名 Agent 配置；`session.start` 接受可选 `agentId`（未知 id 返回 `invalid_params`）；`session.started` 记录对应 agentId；重附着按持久化的 `session.agentId` 解析同一个 Agent 启动配置。
+  - 新增访问方法 `agent.list` 返回 `{agents, defaultAgentId}`；`host.info` 也附带当前 agents/defaultAgentId。
+  - CLI `serve` / `run-prompt` 支持重复 `--adapter <id>` 配置多个 Agent（多个时禁止混用 `--agent-command/--agent-arg/--agent-env`）。
+  - Web 侧：会话侧栏在配置了多个 Agent 时显示 Agent 选择器，新建会话按所选 `agentId` 启动；单 Agent Host 不显示选择器，保持现有流程。
+  - 测试：`tests/integration/multi-agent.test.ts` 覆盖按 agentId 启动默认/指定 Agent、未知 id 校验、Access API `agent.list`/`session.start`、Host 重启后按 agentId 重附着；UI 组件测试覆盖多 Agent 选择器。
+- **仍待 Inc 1 后续**：真实 Claude Agent 冒烟执行与录制夹具入库；认证流程 UI 与多 Agent 并排对比视图；Codex/OpenCode 适配器真实冒烟（Inc 2/3）；worktree 隔离（Inc 4）。
 
 ## 6. 后续验证关注点
 
