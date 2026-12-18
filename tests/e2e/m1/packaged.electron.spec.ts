@@ -33,15 +33,16 @@ test.describe('Packaged desktop smoke (Linux unpacked)', () => {
     })
 
     const composer = page.getByLabel('输入提示')
+    const sendButton = page.getByRole('button', { name: '发送' })
     await composer.fill('packaged hello')
-    await composer.press('Enter')
+    await sendButton.click()
     await expect(page.getByText('Echo: packaged hello')).toBeVisible({ timeout: 20_000 })
     await expect(page.locator('.ib-session-header').getByText('空闲')).toBeVisible({
       timeout: 20_000,
     })
 
     await composer.fill('[permission:write]')
-    await composer.press('Enter')
+    await sendButton.click()
     const card = page.getByRole('region', { name: '权限请求' })
     await expect(card).toBeVisible({ timeout: 20_000 })
     await card.getByRole('button', { name: '批准一次' }).click()

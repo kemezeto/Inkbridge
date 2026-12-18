@@ -27,7 +27,8 @@ async function createSession(page: Page): Promise<void> {
 async function sendPrompt(page: Page, text: string): Promise<void> {
   const composer = page.getByLabel('输入提示')
   await composer.fill(text)
-  await composer.press('Enter')
+  // Clicking the send button auto-waits until the session is idle and the input is ready.
+  await page.getByRole('button', { name: '发送' }).click()
 }
 
 test.describe('M1 Electron E2E', () => {
@@ -100,6 +101,9 @@ test.describe('M1 Electron E2E', () => {
     await navigated
     await waitReady(page)
     await expect(page.getByText('已连接 Host')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('.ib-session-header').getByText('空闲')).toBeVisible({
+      timeout: 30_000,
+    })
     await expect(page.getByText('Echo: before host kill')).toBeVisible({ timeout: 30_000 })
     // The persisted idle session is reattached to a fresh agent process (ACP session/resume).
     await sendPrompt(page, 'after host restart')
