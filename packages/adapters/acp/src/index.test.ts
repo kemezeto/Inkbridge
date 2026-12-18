@@ -10,6 +10,7 @@ import {
   normalizeToolName,
   resolveAcpPreset,
   resolveAdapterLaunch,
+  summarizeAdapterCapabilities,
 } from './index.js'
 
 const tempDirs: string[] = []
@@ -148,5 +149,40 @@ describe('canonical tool name normalization', () => {
     expect(unknown.canonical).toBe('other')
     expect(unknown.raw).toBe('mcp__browser__screenshot')
     expect(CANONICAL_TOOL_NAMES).toContain('other')
+  })
+})
+
+describe('adapter capability summary', () => {
+  it('reports supported features, degradation notes, auth methods and Claude auth hint', () => {
+    const summary = summarizeAdapterCapabilities(
+      {
+        protocolVersion: 1,
+        loadSession: false,
+        promptImage: true,
+        promptAudio: false,
+        promptEmbeddedContext: true,
+        sessionList: false,
+        sessionResume: true,
+        sessionClose: false,
+        sessionDelete: false,
+        additionalDirectories: false,
+        authMethods: [{ id: 'claude-login', name: 'Claude login', type: 'agent' }],
+        raw: {},
+      },
+      { adapterId: 'claude-agent-acp' },
+    )
+    expect(summary.adapterId).toBe('claude-agent-acp')
+    expect(summary.displayName).toBe('Claude Agent (ACP adapter)')
+    expect(summary.authHint).toMatch(/ANTHROPIC_API_KEY/)
+    expect(summary.authMethods).toEqual([
+      { id: 'claude-login', name: 'Claude login', type: 'agent' },
+    ])
+    const byKey = Object.fromEntries(summary.features.map((feature) => [feature.key, feature]))
+    expect(byKey['session.resume']?.supported).toBe(true)
+    expect(byKey['session.load']?.supported).toBe(false)
+    expect(byKey['session.load']?.fallback).toMatch(/加载已有/)
+    expect(byKey['prompt.audio']?.supported).toBe(false)
+    expect(byKey['prompt.image']?.supported).toBe(true)
+    expect(byKey['session.close']?.fallback).toMatch(/仅关闭本地进程/)
   })
 })

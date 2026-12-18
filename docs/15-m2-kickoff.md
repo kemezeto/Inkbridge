@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | **M2 Inc 0** | 适配器接口固化：预设描述扩展（回退命令名、认证提示）、PATH/PATHEXT 只读探测、工具名称归一化；通用 Agent 适配器契约冒烟测试（可对 `INKBRIDGE_ADAPTER_AGENT` 指定的真实适配器运行） | **进行中（本日落地首批）** |
 | M2 Inc 0b | ACP 录制/回放工具（录制真实交互 JSONL、离线回放驱动契约测试） | **已完成（2026-12-18，首批）** |
-| M2 Inc 1 | Claude Code 适配器（`@agentclientprotocol/claude-agent-acp`）：发现/认证引导/能力降级/契约回放 + 真实 Agent 冒烟 | 待开始 |
+| M2 Inc 1 | Claude Code 适配器（`@agentclientprotocol/claude-agent-acp`）：发现/认证引导/能力降级/契约回放 + 真实 Agent 冒烟 | **进行中（2026-12-18：配置/能力摘要/CLI 接入已落地；真实 Agent 冒烟待环境）** |
 | M2 Inc 2 | Codex 适配器（`@agentclientprotocol/codex-acp`） | 待开始 |
 | M2 Inc 3 | OpenCode 适配器（原生 `opencode acp`） | 待开始 |
 | M2 Inc 4 | worktree 隔离、独立变更集审阅/合并、丢弃回滚、Git 分支/日志/冲突呈现 | 待开始 |
@@ -59,7 +59,25 @@
   - 单元 `packages/testkit/src/acp-transcript.test.ts`：往返序列化、错误校验、摘要统计。
   - 集成 `tests/integration/acp-transcript.test.ts`：先经录制代理真实运行测试代理并生成转录，再仅用回放 Agent 重放同一提示——规范化事件类型序列与录制一致、`seq` 连续、最终消息一致；并覆盖 Agent 发起权限请求（`permission.requested/resolved`）在实时客户端批准后继续完成的回放。
 
-## 5. 后续验证关注点
+## 5. M2 Inc 1 首批交付：Claude Code 适配器接入与 CLI（2026-12-18）
+
+- **能力摘要与降级**（`packages/adapters/acp`）：`summarizeAdapterCapabilities(capabilities, {adapterId})` 输出来自协商结果的特性支持列表（resume/load/session list/session close/图片/音频/嵌入上下文）、缺失时的用户可读降级说明、认证方法列表与预设 `authHint`（Claude：`claude /login` 或 `ANTHROPIC_API_KEY`）。
+- **Host CLI 适配器接入**（`apps/server/src/main.ts`）：
+  - 新命令 `inkbridge-server adapters [--json]`：基于 PATH/PATHEXT 只读探测列出 `claude-agent-acp`、`codex-acp`、`opencode`、`acp` 的可用状态、解析路径与认证提示；
+  - `run-prompt` / `serve` 新增 `--adapter <id>`（与 `--agent-command` 二选一；同时提供时把 `--agent-command` 作为可执行路径覆盖并保留预设参数）；`--agent-arg` 追加在预设参数之后；使用适配器时会把 `agentId` 记录为适配器 id；
+  - 适配器缺失或未知时返回明确错误（含安装命令与登录提示），不会抛出堆栈。
+- **测试**：`packages/adapters/acp/src/index.test.ts` 新增能力摘要/降级用例；新增 `tests/integration/adapter-cli.test.ts`（POSIX）用 PATH 中包装测试代理的 `claude-agent-acp` 可执行文件验证 `adapters --json`、`run-prompt --adapter` 启动与 `agentId` 记录、`--agent-command` 路径覆盖，以及缺失/未知适配器的错误信息。
+- **真实 Claude Agent 冒烟方式**（需本机安装并登录，CI 默认不访问真实 Agent/外网）：
+  ```bash
+  pnpm build
+  node apps/server/dist/main.js adapters
+  node apps/server/dist/main.js run-prompt --cwd <workspace> --adapter claude-agent-acp --prompt "Reply with hello"
+  # 记录转录供离线回放契约：
+  node packages/testkit/dist/acp-record-proxy.js --out claude.jsonl --agent claude-agent-acp -- claude-agent-acp
+  ```
+- **仍待 Inc 1 后续**：真实 Claude Agent 冒烟执行与录制夹具入库；Web/桌面端适配器选择 UI、认证流程 UI 与多 Agent 并排视图；Codex/OpenCode 适配器（Inc 2/3）。
+
+## 6. 后续验证关注点
 
 - 真实 Agent 冒烟需在具备对应 CLI 与登录态的环境运行；CI 默认不访问外网与真实模型。
 - 录制回放工具落地后，将真实 Agent 交互固化为可离线回放的契约夹具，避免上游版本变化导致契约静默漂移。

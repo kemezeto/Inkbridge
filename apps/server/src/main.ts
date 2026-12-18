@@ -8,7 +8,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { ACCESS_PACKAGE } from '@inkbridge/access'
-import { ADAPTER_ACP_PACKAGE } from '@inkbridge/adapter-acp'
+import {
+  ADAPTER_ACP_PACKAGE,
+  detectAcpAdapters,
+  resolveAdapterLaunch,
+} from '@inkbridge/adapter-acp'
 import { AGENT_RUNTIME_PACKAGE } from '@inkbridge/agent-runtime'
 import { CORE_PACKAGE } from '@inkbridge/core'
 import { PROTOCOL_VERSION } from '@inkbridge/protocol'
@@ -50,22 +54,31 @@ function printUsage(): void {
 
 Usage:
   inkbridge-server --version | --info | --help
-  inkbridge-server run-prompt --cwd <dir> --agent-command <cmd> [--agent-arg <arg>]...
-      --prompt <text> [--data-dir <dir>] [--allow-asks] [--agent-env KEY=VALUE]...
+  inkbridge-server adapters [--json]
+  inkbridge-server run-prompt --cwd <dir> (--agent-command <cmd> | --adapter <id>)
+      [--agent-arg <arg>]... --prompt <text> [--data-dir <dir>] [--allow-asks]
+      [--agent-env KEY=VALUE]...
   inkbridge-server export --data-dir <dir> --session-id <id> --out <dir>
-  inkbridge-server serve --data-dir <dir> --workspace-root <dir> --agent-command <cmd>
-      [--agent-arg <arg>]... [--agent-env KEY=VALUE]... [--socket-path <path>]
-      [--auth-token <token>] [--web-static <dir>] [--web-port <port>] [--host <addr>]
+  inkbridge-server serve --data-dir <dir> --workspace-root <dir>
+      (--agent-command <cmd> | --adapter <id>) [--agent-arg <arg>]...
+      [--agent-env KEY=VALUE]... [--socket-path <path>] [--auth-token <token>]
+      [--web-static <dir>] [--web-port <port>] [--host <addr>]
 
-Options for run-prompt:
+Commands:
+  adapters                  List configured ACP adapter presets and PATH availability
+
+Options:
   --cwd <dir>               Workspace root / agent working directory (default: current directory)
   --agent-command <cmd>     ACP agent executable (stdio JSON-RPC)
-  --agent-arg <arg>         Agent argument (repeatable)
+  --adapter <id>            Adapter preset: claude-agent-acp | codex-acp | opencode | acp
+                            (with --agent-command, uses that executable as a path override)
+  --agent-arg <arg>         Agent argument (repeatable, appended after preset args)
   --agent-env <K=V>         Extra environment variable for the agent (repeatable)
   --prompt <text>           Prompt sent to the ACP agent
   --data-dir <dir>          Host data directory (default: temporary directory)
   --allow-asks              Auto-allow permission requests that require approval
-                            (default: auto-reject them; never used by the GUI/remote clients)`)
+                            (default: auto-reject them; never used by the GUI/remote clients)
+  --json                    Machine-readable output for adapters`)
 }
 
 interface ParsedArgs {
@@ -79,6 +92,7 @@ function parseFlags(argv: string[]): ParsedArgs {
   const valueFlags = new Set([
     '--cwd',
     '--agent-command',
+    '--adapter',
     '--agent-arg',
     '--agent-env',
     '--prompt',
@@ -95,7 +109,7 @@ function parseFlags(argv: string[]): ParsedArgs {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === undefined) break
-    if (arg === '--allow-asks') {
+    if (arg === '--allow-asks' || arg === '--json') {
       booleans.add(arg)
       continue
     }
@@ -113,21 +127,84 @@ function parseFlags(argv: string[]): ParsedArgs {
   return { flags, booleans }
 }
 
-async function runPrompt(argv: string[]): Promise<number> {
-  const { flags, booleans } = parseFlags(argv)
-  const cwd = path.resolve(flags.get('--cwd')?.[0] ?? process.cwd())
-  const agentCommand = flags.get('--agent-command')?.[0]
-  const prompt = flags.get('--prompt')?.[0]
-  if (!agentCommand || prompt === undefined) {
-    console.error('run-prompt requires --agent-command and --prompt (see --help)')
-    return 1
-  }
-  const agentArgs = flags.get('--agent-arg') ?? []
+function parseAgentEnv(flags: Map<string, string[]>): Record<string, string> {
   const env: Record<string, string> = {}
   for (const entry of flags.get('--agent-env') ?? []) {
     const eq = entry.indexOf('=')
     if (eq <= 0) throw new Error(`Invalid --agent-env "${entry}", expected KEY=VALUE`)
     env[entry.slice(0, eq)] = entry.slice(eq + 1)
+  }
+  return env
+}
+
+function resolveCliAgent(
+  flags: Map<string, string[]>,
+  commandLabel: string,
+): {
+  agent: { command: string; args: string[]; env: Record<string, string> }
+  adapterId?: string
+} {
+  const adapterId = flags.get('--adapter')?.[0]
+  const agentCommand = flags.get('--agent-command')?.[0]
+  const extraArgs = flags.get('--agent-arg') ?? []
+  const env = parseAgentEnv(flags)
+  if (adapterId) {
+    const resolved = resolveAdapterLaunch(
+      adapterId,
+      agentCommand ? { executablePath: agentCommand } : {},
+    )
+    return {
+      agent: { command: resolved.command, args: [...resolved.args, ...extraArgs], env },
+      adapterId: resolved.preset.id,
+    }
+  }
+  if (!agentCommand) {
+    throw new Error(`${commandLabel} requires --agent-command or --adapter (see --help)`)
+  }
+  return { agent: { command: agentCommand, args: extraArgs, env } }
+}
+
+async function runAdapters(argv: string[]): Promise<number> {
+  const { booleans } = parseFlags(argv)
+  const entries = detectAcpAdapters().map(({ preset, available, resolvedCommand }) => ({
+    id: preset.id,
+    displayName: preset.displayName,
+    command: preset.command,
+    args: preset.args,
+    available,
+    resolvedCommand,
+    authHint: preset.authHint ?? null,
+    notes: preset.notes,
+  }))
+  if (booleans.has('--json')) {
+    console.log(JSON.stringify(entries, null, 2))
+    return 0
+  }
+  for (const entry of entries) {
+    console.log(
+      `${entry.available ? '✓' : '·'} ${entry.id} (${entry.displayName}) — ${
+        entry.available ? entry.resolvedCommand : `not found: ${entry.command}`
+      }`,
+    )
+    if (entry.authHint) console.log(`    auth: ${entry.authHint}`)
+  }
+  return 0
+}
+
+async function runPrompt(argv: string[]): Promise<number> {
+  const { flags, booleans } = parseFlags(argv)
+  const cwd = path.resolve(flags.get('--cwd')?.[0] ?? process.cwd())
+  const prompt = flags.get('--prompt')?.[0]
+  if (prompt === undefined) {
+    console.error('run-prompt requires --prompt (and --agent-command or --adapter)')
+    return 1
+  }
+  let resolvedAgent: ReturnType<typeof resolveCliAgent>
+  try {
+    resolvedAgent = resolveCliAgent(flags, 'run-prompt')
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    return 1
   }
   const providedDataDir = flags.get('--data-dir')?.[0]
   const dataDir = providedDataDir
@@ -137,7 +214,8 @@ async function runPrompt(argv: string[]): Promise<number> {
   const host = await HeadlessHost.open({
     dataDir,
     workspaceRoot: cwd,
-    agent: { command: agentCommand, args: agentArgs, env },
+    agent: resolvedAgent.agent,
+    ...(resolvedAgent.adapterId ? { agentId: resolvedAgent.adapterId } : {}),
     autoDecideAsk: booleans.has('--allow-asks') ? 'allow_once' : 'reject_once',
   })
   try {
@@ -210,17 +288,12 @@ async function runServe(argv: string[]): Promise<number> {
   const workspaceRoot = path.resolve(
     flags.get('--workspace-root')?.[0] ?? flags.get('--cwd')?.[0] ?? process.cwd(),
   )
-  const agentCommand = flags.get('--agent-command')?.[0]
-  if (!agentCommand) {
-    console.error('serve requires --agent-command (see --help)')
+  let resolvedAgent: ReturnType<typeof resolveCliAgent>
+  try {
+    resolvedAgent = resolveCliAgent(flags, 'serve')
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
     return 1
-  }
-  const agentArgs = flags.get('--agent-arg') ?? []
-  const env: Record<string, string> = {}
-  for (const entry of flags.get('--agent-env') ?? []) {
-    const eq = entry.indexOf('=')
-    if (eq <= 0) throw new Error(`Invalid --agent-env "${entry}", expected KEY=VALUE`)
-    env[entry.slice(0, eq)] = entry.slice(eq + 1)
   }
   const socketPath = flags.get('--socket-path')?.[0] ?? defaultSocketPath(dataDir)
   const authToken = flags.get('--auth-token')?.[0]
@@ -238,7 +311,8 @@ async function runServe(argv: string[]): Promise<number> {
     workspaceRoot,
     socketPath,
     ...(authToken !== undefined ? { authToken } : {}),
-    agent: { command: agentCommand, args: agentArgs, env },
+    agent: resolvedAgent.agent,
+    ...(resolvedAgent.adapterId ? { agentId: resolvedAgent.adapterId } : {}),
     ...(webStatic !== undefined ? { webStaticDir: path.resolve(webStatic) } : {}),
     ...(webPort !== undefined ? { webPort } : {}),
     ...(host !== undefined ? { webHost: host } : {}),
@@ -289,6 +363,9 @@ async function main(): Promise<number> {
   }
   if (args[0] === 'export') {
     return runExport(args.slice(1))
+  }
+  if (args[0] === 'adapters') {
+    return runAdapters(args.slice(1))
   }
   console.error(`Unknown command: ${args[0] ?? ''} (see --help)`)
   return 1

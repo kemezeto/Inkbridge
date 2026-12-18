@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import type { AgentCapabilitiesView } from '@inkbridge/agent-runtime'
 
 export const ADAPTER_ACP_PACKAGE = '@inkbridge/adapter-acp'
 
@@ -285,4 +286,89 @@ export function normalizeToolName(rawName: string): NormalizedToolName {
     if (mapped) return { canonical: mapped, raw: rawName }
   }
   return { canonical: 'other', raw: rawName }
+}
+
+export interface AdapterFeatureSupport {
+  key:
+    | 'session.resume'
+    | 'session.load'
+    | 'session.list'
+    | 'session.close'
+    | 'prompt.image'
+    | 'prompt.audio'
+    | 'prompt.embeddedContext'
+  supported: boolean
+  /** User-facing degradation note when the feature is not supported. */
+  fallback?: string
+}
+
+export interface AdapterCapabilitySummary {
+  adapterId?: string
+  displayName?: string
+  features: AdapterFeatureSupport[]
+  authMethods: AgentCapabilitiesView['authMethods']
+  authHint?: string
+}
+
+/**
+ * Summarizes negotiated Agent capabilities for UI/CLI presentation and explicit degradation
+ * when an adapter/agent lacks optional features (M2 adapter contract).
+ */
+export function summarizeAdapterCapabilities(
+  capabilities: AgentCapabilitiesView,
+  options: { adapterId?: string } = {},
+): AdapterCapabilitySummary {
+  const preset = options.adapterId ? resolveAcpPreset(options.adapterId) : undefined
+  const features: AdapterFeatureSupport[] = [
+    {
+      key: 'session.resume',
+      supported: capabilities.sessionResume,
+      ...(!capabilities.sessionResume
+        ? {
+            fallback: capabilities.loadSession
+              ? '使用 session/load 重附着（历史由 Host 事件日志提供）'
+              : 'Host 重启后无法重附着旧会话，需新建会话',
+          }
+        : {}),
+    },
+    {
+      key: 'session.load',
+      supported: capabilities.loadSession,
+      ...(!capabilities.loadSession ? { fallback: '不支持加载已有 ACP 会话' } : {}),
+    },
+    {
+      key: 'session.list',
+      supported: capabilities.sessionList,
+      ...(!capabilities.sessionList ? { fallback: '不显示 Agent 侧历史会话列表' } : {}),
+    },
+    {
+      key: 'session.close',
+      supported: capabilities.sessionClose,
+      ...(!capabilities.sessionClose
+        ? { fallback: '结束会话时仅关闭本地进程，不发送 session/close' }
+        : {}),
+    },
+    {
+      key: 'prompt.image',
+      supported: capabilities.promptImage,
+      ...(!capabilities.promptImage ? { fallback: '不支持图片附件输入' } : {}),
+    },
+    {
+      key: 'prompt.audio',
+      supported: capabilities.promptAudio,
+      ...(!capabilities.promptAudio ? { fallback: '不支持音频输入' } : {}),
+    },
+    {
+      key: 'prompt.embeddedContext',
+      supported: capabilities.promptEmbeddedContext,
+      ...(!capabilities.promptEmbeddedContext ? { fallback: '不支持嵌入上下文内容块' } : {}),
+    },
+  ]
+  return {
+    ...(options.adapterId ? { adapterId: options.adapterId } : {}),
+    ...(preset ? { displayName: preset.displayName } : {}),
+    features,
+    authMethods: capabilities.authMethods.map((method) => ({ ...method })),
+    ...(preset?.authHint ? { authHint: preset.authHint } : {}),
+  }
 }
