@@ -18,7 +18,7 @@
 | 增量 | 内容 | 状态 |
 | --- | --- | --- |
 | **M2 Inc 0** | 适配器接口固化：预设描述扩展（回退命令名、认证提示）、PATH/PATHEXT 只读探测、工具名称归一化；通用 Agent 适配器契约冒烟测试（可对 `INKBRIDGE_ADAPTER_AGENT` 指定的真实适配器运行） | **进行中（本日落地首批）** |
-| M2 Inc 0b | ACP 录制/回放工具（录制真实交互 JSONL、离线回放驱动契约测试） | 待开始 |
+| M2 Inc 0b | ACP 录制/回放工具（录制真实交互 JSONL、离线回放驱动契约测试） | **已完成（2026-12-18，首批）** |
 | M2 Inc 1 | Claude Code 适配器（`@agentclientprotocol/claude-agent-acp`）：发现/认证引导/能力降级/契约回放 + 真实 Agent 冒烟 | 待开始 |
 | M2 Inc 2 | Codex 适配器（`@agentclientprotocol/codex-acp`） | 待开始 |
 | M2 Inc 3 | OpenCode 适配器（原生 `opencode acp`） | 待开始 |
@@ -40,7 +40,26 @@
 - **通用适配器契约冒烟**（`tests/contract/adapters/adapter-contract.test.ts`）：两轮提示 + 事件/投影/能力不变量；默认对确定性测试代理运行；设置 `INKBRIDGE_ADAPTER_AGENT`（可选 `INKBRIDGE_ADAPTER_ARGS` JSON 数组、`INKBRIDGE_ADAPTER_ENV` JSON 对象、`INKBRIDGE_ADAPTER_LABEL`）即可对真实适配器运行同一契约。
 - **验证**：`pnpm verify` exit 0；新增适配器单元测试 6 项、适配器契约测试 1 项（外部适配器用例未设置环境变量时跳过）。
 
-## 4. 后续验证关注点
+## 4. M2 Inc 0b 交付：ACP 录制/回放工具（2026-12-18）
+
+- **转录格式**（`packages/testkit/src/acp-transcript.ts`，从 `@inkbridge/testkit` 导出）：
+  - JSONL：首行 `meta`（`format: inkbridge.acp-transcript`、`version: 1`、`recordedAt`、`agent`、可选 `note`），后续每行 `frame`（`dir: client->agent | agent->client`、`ts`、`message` 为原始 JSON-RPC 帧）；
+  - `parseAcpTranscript` / `serializeAcpTranscript` / `summarizeAcpTranscript`（统计请求/通知/响应与调用方法序列），带格式/版本/字段校验。
+- **录制代理**（`packages/testkit/src/acp-record-proxy.ts` → `dist/acp-record-proxy.js`）：透明 stdio 代理，原样转发客户端与 Agent 流量并同步把双向 JSON-RPC 帧写入转录文件：
+  ```bash
+  node packages/testkit/dist/acp-record-proxy.js --out transcript.jsonl --agent claude -- <agent 命令> [参数...]
+  ```
+- **回放 Agent**（`packages/testkit/src/acp-replay-agent.ts` → `dist/acp-replay-agent.js`）：按转录重放 Agent 侧消息（通知、响应），对 Agent 发起的请求（权限/文件/终端）实时发往当前客户端并等待回复后继续：
+  ```bash
+  node packages/testkit/dist/acp-replay-agent.js transcript.jsonl
+  # 或通过 INKBRIDGE_REPLAY_TRANSCRIPT 指定；Host 可将其作为 --agent-command / agent command 使用
+  ```
+  限制：按转录顺序与单会话回放；忽略客户端通知（如 `session/cancel`），不适用于取消时序测试；Agent 发起请求的后续记录内容不会根据实时决定改变（用于成功/拒绝流程的契约回归）。
+- **测试**：
+  - 单元 `packages/testkit/src/acp-transcript.test.ts`：往返序列化、错误校验、摘要统计。
+  - 集成 `tests/integration/acp-transcript.test.ts`：先经录制代理真实运行测试代理并生成转录，再仅用回放 Agent 重放同一提示——规范化事件类型序列与录制一致、`seq` 连续、最终消息一致；并覆盖 Agent 发起权限请求（`permission.requested/resolved`）在实时客户端批准后继续完成的回放。
+
+## 5. 后续验证关注点
 
 - 真实 Agent 冒烟需在具备对应 CLI 与登录态的环境运行；CI 默认不访问外网与真实模型。
 - 录制回放工具落地后，将真实 Agent 交互固化为可离线回放的契约夹具，避免上游版本变化导致契约静默漂移。
